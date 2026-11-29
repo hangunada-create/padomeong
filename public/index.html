@@ -3782,7 +3782,7 @@ function foundClue(c) {
 document.getElementById('clueClose').addEventListener('click', () => clueSheet.classList.remove('on'));
 document.getElementById('noteBtn').addEventListener('click', () => {
   document.getElementById('noteList').innerHTML = CLUES.slice(0, clueN).map(c => `<div class="it"><b>${c.name}</b>${c.k === 'gaze' ? '<canvas id="noteMap" width="320" height="220" style="width:100%;max-width:320px;display:block;margin:4px 0 6px;border-radius:6px"></canvas>' : ''}${c.msg.split('\n\n')[0]}</div>`).join('');
-  if (backDone()) document.getElementById('noteList').insertAdjacentHTML('beforeend', `<div class="it"><b>마지막 장 뒷면</b>${BACK_TEXT.split('\n').slice(0, 2).join(' ')}</div>`);
+  if (backDone()) document.getElementById('noteList').insertAdjacentHTML('beforeend', `<div class="it"><b>마지막 장 뒷면</b>${BACK_TEXT.split('\n').filter(Boolean).slice(0, 2).join(' ')}</div>`);
   const nm = document.getElementById('noteMap'); if (nm) drawRouteMap(nm.getContext('2d'), nm.width, nm.height);
   document.getElementById('noteHint').textContent = clueN >= CLUES.length ? (backDone() ? '뒷면까지 다 읽었어요. 언제 와도, 언제 떠나도 괜찮아요.' : `마지막 장 뒷면이 비어 있어요 · ${BACK_HINT}`) : `다음 단서 · ${CLUES[clueN - 1].hint}`;
   noteSheet.classList.add('on'); wake();
@@ -3795,7 +3795,26 @@ document.getElementById('noteClose').addEventListener('click', () => noteSheet.c
    수첩을 다 읽은 뒤에만 알아듣고, 쓴 글은 쓴 사람 화면에만 남는다. 찾은 열쇠는 pm_back 에 둔다(새 칸). */
 const BACK_KEYS = [['ROMANTIC', '로맨틱', '낭만', 'ROMANTICMOKPO', '로맨틱목포', '낭만목포'], ['29', '대반29']];
 const BACK_HINT = '진짜 대반동 모래사장에 서 있는 글씨가 무슨 목포라고 부르는지, 그리고 용머리가 보이는 맨 끝 방파제 가로등의 번호. 두 가지를 이 바다 모래에 써 보세요.';
-const BACK_TEXT = '진짜 대반동 모래를 밟고 왔군요.\n화면 속 바다와 그 바다가 같은 바다라는 걸, 이제 당신은 알아요.\n\n섬사람들이 이 곶을 보면 일어나 인사했듯이,\n이번에는 당신이 맞이하는 사람이 될 차례예요.\n다음에 처음 오는 누군가가 이 바닷가에서 혼자라고 느끼지 않도록,\n한 줄을 띄워 주세요.\n\n— 나그네';
+const BACK_TEXT = '진짜 대반동 모래를 밟고 왔군요.\n\n방파제 끝 29번 가로등은 해가 지면 혼자 켜져서, 용머리를 돌아 나가는 배를 끝까지 비춰 줘요.\n\n오늘부터 이 바다 왼쪽 끝에도 그 불빛이 하나 켜져요. 당신 화면에만.';
+// 뒷면을 연 사람의 바다에만: 왼쪽 끝 물가에 29번 가로등이 서 있고, 해가 지면 켜져서 물 위에 빛 기둥을 드리운다
+const LAMP29 = { x: 70, d: -0.1 };
+function drawLamp29(pn, nf) {
+  if (!backDone() || SCENE !== 'beach') return;
+  const s = sOf(LAMP29.d), x = xOf(LAMP29.x, LAMP29.d), y = yOf(LAMP29.d);
+  if (x < -60 || x > W + 60) return;
+  const on = nf > 0.35, f = on ? 0.9 + Math.sin(pn / 700) * 0.04 : 0;
+  ctx.save();
+  if (on) {                                              // 물 위로 길게 흔들리는 빛
+    for (let k = 0; k < 14; k++) { const yy = y + k * 5 * s, w = (5 + k * 1.2) * s * (0.7 + 0.3 * Math.sin(pn / 300 + k)); ctx.fillStyle = `rgba(255,205,130,${0.28 * f * (1 - k / 14)})`; ctx.fillRect(x - w / 2 + Math.sin(pn / 500 + k * 0.8) * 2 * s, yy, w, 2.2 * s); }
+  }
+  ctx.fillStyle = nf > 0.5 ? '#2c3038' : '#59606a'; ctx.fillRect(x - 1.6 * s, y - 70 * s, 3.2 * s, 70 * s);          // 기둥
+  ctx.fillRect(x - 1.6 * s, y - 70 * s, 12 * s, 2.4 * s);                                                       // 팔
+  ctx.fillStyle = on ? `rgba(255,226,170,${f})` : (nf > 0.5 ? '#3a3e46' : '#c9cdd2'); ctx.fillRect(x + 7 * s, y - 68 * s, 6 * s, 3 * s);   // 등
+  if (on) { const g = ctx.createRadialGradient(x + 10 * s, y - 66 * s, 0, x + 10 * s, y - 66 * s, 40 * s); g.addColorStop(0, `rgba(255,210,140,${0.45 * f})`); g.addColorStop(1, 'rgba(255,210,140,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x + 10 * s, y - 66 * s, 40 * s, 0, 6.3); ctx.fill(); }
+  ctx.fillStyle = nf > 0.5 ? 'rgba(230,236,245,.75)' : 'rgba(255,255,255,.95)'; ctx.fillRect(x - 3 * s, y - 40 * s, 6 * s, 7 * s);   // 작은 번호표
+  ctx.fillStyle = '#2a3a5a'; ctx.font = `700 ${Math.max(6, 4.2 * s)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.fillText('29', x, y - 35 * s);
+  ctx.restore();
+}
 function backFound() { return String(load('pm_back', '')).split(',').filter(Boolean).map(Number); }
 function backDone() { const f = backFound(); return f.includes(0) && f.includes(1); }
 function backKey(v) {
@@ -4761,6 +4780,7 @@ function frame(pn) {
   drawBeachBoat(pn, dE, nf);
   drawTraces(pn, nf);
   drawClue(pn, nf);
+  drawLamp29(pn, nf);
   drawBottles(pn, t, dE, nf);
 
   const all = [...peers.values()]; if (joined) all.push(me);
