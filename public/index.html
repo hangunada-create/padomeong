@@ -1355,7 +1355,8 @@ document.getElementById('sandSend').addEventListener('click', () => {
     return;
   }
   const d = clamp(me.d - 0.06, -0.3, 1);
-  const secret = WEEK_SENTENCES.some(ws_ => v.replace(/\s/g, '') === ws_.map(x => x[1]).join(''));   // 등대 문장은 쓴 사람 화면에만 남긴다
+  const secret = WEEK_SENTENCES.some(ws_ => v.replace(/\s/g, '') === ws_.map(x => x[1]).join('')) || backKey(v) >= 0;   // 등대 문장과 수첩 뒷면 열쇠는 쓴 사람 화면에만 남긴다
+  if (backKey(v) >= 0) setTimeout(() => foundBackKey(backKey(v)), 900);
   if (ws && online && !secret) ws.send(JSON.stringify({ t: 'w', text: v, x: Math.round(me.x), d: +d.toFixed(3) }));
   else { addWriting([-Date.now(), me.x, d, v, now(), me.color], true); closeSand(); }
 });
@@ -3781,11 +3782,41 @@ function foundClue(c) {
 document.getElementById('clueClose').addEventListener('click', () => clueSheet.classList.remove('on'));
 document.getElementById('noteBtn').addEventListener('click', () => {
   document.getElementById('noteList').innerHTML = CLUES.slice(0, clueN).map(c => `<div class="it"><b>${c.name}</b>${c.k === 'gaze' ? '<canvas id="noteMap" width="320" height="220" style="width:100%;max-width:320px;display:block;margin:4px 0 6px;border-radius:6px"></canvas>' : ''}${c.msg.split('\n\n')[0]}</div>`).join('');
+  if (backDone()) document.getElementById('noteList').insertAdjacentHTML('beforeend', `<div class="it"><b>마지막 장 뒷면</b>${BACK_TEXT.split('\n').slice(0, 2).join(' ')}</div>`);
   const nm = document.getElementById('noteMap'); if (nm) drawRouteMap(nm.getContext('2d'), nm.width, nm.height);
-  document.getElementById('noteHint').textContent = clueN >= CLUES.length ? '이야기를 다 찾았어요. 언제 와도, 언제 떠나도 괜찮아요.' : `다음 단서 · ${CLUES[clueN - 1].hint}`;
+  document.getElementById('noteHint').textContent = clueN >= CLUES.length ? (backDone() ? '뒷면까지 다 읽었어요. 언제 와도, 언제 떠나도 괜찮아요.' : `마지막 장 뒷면이 비어 있어요 · ${BACK_HINT}`) : `다음 단서 · ${CLUES[clueN - 1].hint}`;
   noteSheet.classList.add('on'); wake();
 });
 document.getElementById('noteClose').addEventListener('click', () => noteSheet.classList.remove('on'));
+
+/* ───────── 수첩 마지막 장 뒷면 ─────────
+   진짜 대반동에 가 본 사람만 아는 두 가지를 이 바다 모래에 쓰면 열린다.
+   하나: 대반동 모래사장 조형물에 적힌 '○○○○ 목포' (ROMANTIC MOKPO), 둘: 용머리가 보이는 맨 끝 방파제 가로등 번호 (대반 29).
+   수첩을 다 읽은 뒤에만 알아듣고, 쓴 글은 쓴 사람 화면에만 남는다. 찾은 열쇠는 pm_back 에 둔다(새 칸). */
+const BACK_KEYS = [['ROMANTIC', '로맨틱', '낭만', 'ROMANTICMOKPO', '로맨틱목포', '낭만목포'], ['29', '대반29']];
+const BACK_HINT = '진짜 대반동 모래사장에 서 있는 글씨가 무슨 목포라고 부르는지, 그리고 용머리가 보이는 맨 끝 방파제 가로등의 번호. 두 가지를 이 바다 모래에 써 보세요.';
+const BACK_TEXT = '진짜 대반동 모래를 밟고 왔군요.\n화면 속 바다와 그 바다가 같은 바다라는 걸, 이제 당신은 알아요.\n\n섬사람들이 이 곶을 보면 일어나 인사했듯이,\n이번에는 당신이 맞이하는 사람이 될 차례예요.\n다음에 처음 오는 누군가가 이 바닷가에서 혼자라고 느끼지 않도록,\n한 줄을 띄워 주세요.\n\n— 나그네';
+function backFound() { return String(load('pm_back', '')).split(',').filter(Boolean).map(Number); }
+function backDone() { const f = backFound(); return f.includes(0) && f.includes(1); }
+function backKey(v) {
+  if (clueN < CLUES.length) return -1;
+  const t = String(v).replace(/\s/g, '').toUpperCase();
+  return BACK_KEYS.findIndex(ks => ks.includes(t));
+}
+function foundBackKey(i) {
+  const f = backFound(); if (i < 0 || f.includes(i)) return;
+  f.push(i); save('pm_back', f.join(','));
+  if (!backDone()) { toast('(수첩 마지막 장 뒷면에 글씨가 한 줄 떠올랐어요 · 하나 더)'); return; }
+  showBack();
+}
+function showBack() {
+  document.getElementById('clueHead').textContent = '수첩 마지막 장 뒷면';
+  drawClueArt({ k: 'book' });
+  const msg = document.getElementById('clueMsg'); msg.textContent = BACK_TEXT; msg.style.whiteSpace = 'pre-line';
+  document.getElementById('clueNote').textContent = '';
+  document.getElementById('clueClose').textContent = '수첩을 덮기';
+  clueSheet.classList.add('on'); wake();
+}
 
 /* ───────── 다녀간 사람의 자리 ─────────
    오늘 누군가 1분 넘게 앉았다 간 자리에, 모래가 살짝 눌린 자국과 떠나간 발자국 몇 개가 남아 있다.
@@ -5090,7 +5121,7 @@ const sw = document.getElementById('swatches'), nick = document.getElementById('
    pm_dex      도감          pm_tok / pm_origin   브라우저 표식 / 도감 뿌리
    pm_movein / pm_moveout   도감 옮기기 기록      pm_doneno   완성 카드 번호
    pm_letter1  처음 온 사람에게 가는 병을 받았는지('1')
-   pm_clue     대반동 숨은 이야기 단서 수        pm_mybottles 내가 띄운 병 [번호, 읽힌 수, 열쇠, 본 답장 수, 글]
+   pm_clue     대반동 숨은 이야기 단서 수   pm_back  수첩 뒷면 열쇠 찾은 것(예: '0,1')        pm_mybottles 내가 띄운 병 [번호, 읽힌 수, 열쇠, 본 답장 수, 글]
    pm_name / pm_color / pm_gender / pm_seat / pm_neck…   내 모습
    pm_vol      전체 소리 크기(0~1, 파도+효과음)   (pm_volwave: 예전 파도 소리 크기, 이제 안 씀)
    그 밖: pm_week, pm_walker, pm_storm, pm_shells, pm_rit, pm_photos, pm_oldday, pm_map, pm_glass, pm_fw, pm_constel, pm_cardhung, pm_inst, pm_neckmade, pm_test */
