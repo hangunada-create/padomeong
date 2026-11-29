@@ -3795,12 +3795,12 @@ document.getElementById('noteClose').addEventListener('click', () => noteSheet.c
    수첩을 다 읽은 뒤에만 알아듣고, 쓴 글은 쓴 사람 화면에만 남는다. 찾은 열쇠는 pm_back 에 둔다(새 칸). */
 const BACK_KEYS = [['ROMANTIC', '로맨틱', '낭만', 'ROMANTICMOKPO', '로맨틱목포', '낭만목포'], ['29', '대반29']];
 const BACK_HINT = '진짜 대반동 모래사장에 서 있는 글씨가 무슨 목포라고 부르는지, 그리고 용머리가 보이는 맨 끝 방파제 가로등의 번호. 두 가지를 이 바다 모래에 써 보세요.';
-const BACK_TEXT = '진짜 대반동 모래를 밟고 왔군요.\n\n방파제 끝 29번 가로등은 해가 지면 혼자 켜져서, 용머리를 돌아 나가는 배를 끝까지 비춰 줘요.\n\n오늘부터 이 바다 왼쪽 끝에도 그 불빛이 하나 켜져요. 당신 화면에만.';
-// 뒷면을 연 사람의 바다에만: 왼쪽 끝 물가에 29번 가로등이 서 있고, 해가 지면 켜져서 물 위에 빛 기둥을 드리운다
-const LAMP29 = { x: 70, d: -0.1 };
+const BACK_TEXT = '진짜 대반동 모래를 밟고 왔군요.\n\n방파제 끝 29번 가로등은 해가 지면 혼자 켜져서, 용머리를 돌아 나가는 배를 끝까지 비춰 줘요.\n\n오늘부터 이 바다에도 그 불빛이 하나 켜져요. 당신 화면에만.';
+// 뒷면을 연 사람의 바다에만: 오른쪽 끝 물가에 29번 가로등(해가 지면 켜져 물 위에 빛 기둥), 왼쪽 끝에 커다란 두 사람 동상과 'Romantic' 글씨
+const LAMP29 = { x: 3000, d: -0.1 }, STATUE = { x: 60, d: 0.24 }, ROMA = { x: 150, d: 0.2 };
 function drawLamp29(pn, nf) {
   if (!backDone() || SCENE !== 'beach') return;
-  const s = sOf(LAMP29.d), x = xOf(LAMP29.x, LAMP29.d), y = yOf(LAMP29.d);
+  const s = sOf(LAMP29.d) * 2.2, x = xOf(LAMP29.x, LAMP29.d), y = yOf(LAMP29.d);
   if (x < -60 || x > W + 60) return;
   const on = nf > 0.35, f = on ? 0.9 + Math.sin(pn / 700) * 0.04 : 0;
   ctx.save();
@@ -3813,6 +3813,40 @@ function drawLamp29(pn, nf) {
   if (on) { const g = ctx.createRadialGradient(x + 10 * s, y - 66 * s, 0, x + 10 * s, y - 66 * s, 40 * s); g.addColorStop(0, `rgba(255,210,140,${0.45 * f})`); g.addColorStop(1, 'rgba(255,210,140,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x + 10 * s, y - 66 * s, 40 * s, 0, 6.3); ctx.fill(); }
   ctx.fillStyle = nf > 0.5 ? 'rgba(230,236,245,.75)' : 'rgba(255,255,255,.95)'; ctx.fillRect(x - 3 * s, y - 40 * s, 6 * s, 7 * s);   // 작은 번호표
   ctx.fillStyle = '#2a3a5a'; ctx.font = `700 ${Math.max(6, 4.2 * s)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.fillText('29', x, y - 35 * s);
+  ctx.restore();
+}
+function drawStatues(pn, nf) {                 // 마주 선 두 사람, 사이에 붉은 하트 (실제 동상보다 단순하게)
+  const s = sOf(STATUE.d) * 1.8, x = xOf(STATUE.x, STATUE.d), y = yOf(STATUE.d);
+  if (x < -120 || x > W + 120) return;
+  const dark = nf > 0.5, body = dark ? '#3a3f48' : '#8d939c', hi = dark ? '#4a505a' : '#aeb3ba';
+  ctx.save();
+  ctx.fillStyle = dark ? '#2a2e36' : '#7b7f86'; ctx.fillRect(x - 34 * s, y - 8 * s, 68 * s, 8 * s);                 // 받침
+  const fig = (cx, h, dress) => {
+    ctx.fillStyle = body;
+    if (dress) { ctx.beginPath(); ctx.moveTo(cx - 3 * s, y - h * 0.62); ctx.lineTo(cx + 3 * s, y - h * 0.62); ctx.lineTo(cx + 9 * s, y - 8 * s); ctx.lineTo(cx - 9 * s, y - 8 * s); ctx.closePath(); ctx.fill(); }
+    else { ctx.fillRect(cx - 4 * s, y - h * 0.5, 3 * s, h * 0.5 - 8 * s); ctx.fillRect(cx + 1 * s, y - h * 0.5, 3 * s, h * 0.5 - 8 * s); }
+    ctx.fillRect(cx - 4 * s, y - h * 0.85, 8 * s, h * (dress ? 0.25 : 0.37));                                          // 몸통
+    ctx.fillStyle = hi; ctx.beginPath(); ctx.arc(cx, y - h * 0.92, 4.4 * s, 0, 6.3); ctx.fill();                    // 머리
+  };
+  fig(x - 12 * s, 130 * s, true); fig(x + 12 * s, 150 * s, false);
+  ctx.strokeStyle = body; ctx.lineWidth = 3 * s; ctx.lineCap = 'round';                                              // 맞잡은 팔
+  ctx.beginPath(); ctx.moveTo(x - 9 * s, y - 104 * s); ctx.lineTo(x - 2 * s, y - 112 * s); ctx.moveTo(x + 9 * s, y - 116 * s); ctx.lineTo(x + 2 * s, y - 112 * s); ctx.stroke();
+  const hx = x, hy = y - 118 * s, r = 4.5 * s;                                                                        // 붉은 하트
+  ctx.fillStyle = dark ? '#a04040' : '#e05548'; ctx.beginPath(); ctx.moveTo(hx, hy + r * 1.6);
+  ctx.bezierCurveTo(hx - r * 2.2, hy + r * 0.2, hx - r * 1.2, hy - r * 1.6, hx, hy - r * 0.5); ctx.bezierCurveTo(hx + r * 1.2, hy - r * 1.6, hx + r * 2.2, hy + r * 0.2, hx, hy + r * 1.6); ctx.fill();
+  ctx.restore();
+}
+function drawRomantic(nf) {                     // 모래 위 낮은 파란 받침에 주황 'Romantic'
+  const s = sOf(ROMA.d) * 1.5, x = xOf(ROMA.x, ROMA.d), y = yOf(ROMA.d);
+  if (x < -120 || x > W + 120) return;
+  const dark = nf > 0.5;
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,.15)'; ctx.beginPath(); ctx.ellipse(x, y + 1 * s, 48 * s, 4 * s, 0, 0, 6.3); ctx.fill();
+  ctx.fillStyle = dark ? '#34507a' : '#6f97d8'; ctx.fillRect(x - 44 * s, y - 12 * s, 88 * s, 12 * s);
+  ctx.fillStyle = dark ? '#5a4632' : '#a7835a'; ctx.fillRect(x - 44 * s, y - 14 * s, 26 * s, 2.5 * s); ctx.fillRect(x + 18 * s, y - 14 * s, 26 * s, 2.5 * s);   // 나무 벤치
+  ctx.font = `800 italic ${Math.round(15 * s)}px "Arial Rounded MT Bold", system-ui, sans-serif`; ctx.textAlign = 'center';
+  ctx.lineWidth = 3 * s; ctx.strokeStyle = dark ? '#d8cfc0' : '#fff6ea'; ctx.strokeText('Romantic', x, y - 17 * s);
+  ctx.fillStyle = dark ? '#c0703a' : '#f0883a'; ctx.fillText('Romantic', x, y - 17 * s);
   ctx.restore();
 }
 function backFound() { return String(load('pm_back', '')).split(',').filter(Boolean).map(Number); }
@@ -4780,6 +4814,7 @@ function frame(pn) {
   drawBeachBoat(pn, dE, nf);
   drawTraces(pn, nf);
   drawClue(pn, nf);
+  if (backDone() && SCENE === 'beach') { drawStatues(pn, nf); drawRomantic(nf); }
   drawLamp29(pn, nf);
   drawBottles(pn, t, dE, nf);
 
