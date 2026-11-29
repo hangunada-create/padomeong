@@ -193,6 +193,7 @@
   #go { margin-top: 24px; width: 100%; border: 0; border-radius: 14px; padding: 15px; font: inherit; font-size: 17px; font-weight: 700;
         color: #fff; background: #2f7fb5; box-shadow: 0 8px 24px rgba(0,0,0,.25); cursor: pointer; }
   #go:active { transform: scale(.98); }
+body.film > :not(#sea) { display: none !important; }   /* #film: 버튼·글을 모두 숨기고 바다만 (화면 녹화용) */
 </style>
 </head>
 <body>
@@ -350,7 +351,10 @@ const xOf = (wx, d) => W / 2 + (wx - camX) * sOf(d);
 let clockOffset = 0;
 // 목포 시각: 어디서 접속하든 바닷가의 시간은 한국 시각으로 흐른다
 const kst = ms => { const d = new Date(ms + 9 * 3600e3); return { h: d.getUTCHours(), m: d.getUTCMinutes(), s: d.getUTCSeconds() + d.getUTCMilliseconds() / 1000, wd: d.getUTCDay(), mo: d.getUTCMonth() }; };
-const now = () => Date.now() + clockOffset;
+// 촬영용(내 컴퓨터에서만): 주소에 #at=17:20 처럼 적으면 그 시각의 바다를 보여 준다. 도감에 영향이 없게 localhost 에서만
+const AT_M = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && location.hash.match(/at=(\d{1,2}):?(\d{2})/);
+let atShift = 0; if (AT_M) { const k = kst(Date.now()); atShift = ((+AT_M[1] * 60 + +AT_M[2]) - (k.h * 60 + k.m)) * 60e3; }
+const now = () => Date.now() + clockOffset + atShift;
 
 /* ───────── 파도 ───────── */
 let WIND_F = 1;                        // 바람이 세면 파도가 커진다
@@ -2565,7 +2569,7 @@ function fwNights(ms) {                               // 2주마다 토요일 �
   for (let k = k0 - 1; k <= k0 + 2; k++) out.push([base + k * 14 * D, 10, '파도멍']);
   return out;
 }
-const FW_TEST = /fwtest/.test(location.hash) ? Date.now() : 0;   // 주소 끝에 #fwtest: 이 화면에서만, 들어온 때부터 10분 시험 불꽃
+const FW_TEST = /fwtest/.test(location.hash) ? Date.now() + atShift : 0;   // 주소 끝에 #fwtest: 이 화면에서만, 들어온 때부터 10분 시험 불꽃
 function fwList(ms) { return FIREWORKS.map(([at, mins, name]) => [Date.parse(at), mins, name]).concat(fwNights(ms), FW_TEST ? [[FW_TEST, 10, '시험']] : []).sort((a, b) => a[0] - b[0]); }
 function fwState(ms) {
   const dk = v => Math.floor((v + 9 * 3600e3) / 864e5);
@@ -5274,8 +5278,10 @@ function enter() {
   startAudio(); if (AC && AC.state === 'suspended') AC.resume();
   showCount(); connect(); wake();
   setTimeout(() => hint.classList.add('gone'), 9000);
+  if (/film/.test(location.hash)) document.body.classList.add('film');
 }
 document.getElementById('go').addEventListener('click', enter);
+if (/film/.test(location.hash) && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__film = { enter, me: () => me, goto: (x, d) => { me.x = me.vx = x; me.d = me.vd = d; me.tx = me.td = null; camX = x; }, walk: (x, d) => { me.tx = x; me.td = d; }, cross: w => crossTo(w), sit: v => setSit(v) };
 if (FAST) window.__gh = { rk: () => rockets.map(r => [r.kind, Math.round(r.yb), Math.round((performance.now() - r.t0))]), clue: () => clueN, clueXY: () => { const c = clueVisible(); if (!c) return null; const p = cluePos(c); return [xOf(p.x, p.d), yOf(p.d)]; }, goto: (x, d) => { me.x = me.vx = x; me.d = me.vd = d; me.tx = me.td = null; camX = x; }, news: () => askBottleNews(), bt: () => bottle && { st: bottle.state, first: bottle.first, reply: bottle.reply, text: bottle.text, can: bottle.can }, keeper: () => { const r = keeperRect(); return [r.x, r.y]; }, cross: crossTo, me: () => me, cam: v => { camX = v; }, peers: () => peers.size, st: () => [SCENE, myRoom, stoneSheet.classList.contains('on'), boatSheet.classList.contains('on')], stone: () => { const r = stoneRect(); return [r.x, r.y - r.h / 2]; }, boat: () => { const dE = edgeD(waveAt(now()).reach), b = boatSpot(); return [xOf(b.x, b.d), yOf(b.d)]; } };
 if (FAST) window.__pm = { mullet: () => mullet, glow: () => ({ glowK, pair: !!glowPair }), calm: () => calmOverride, sunset: () => sunTimes(now()).set, dbg: () => ({ edge: edgeD(waveAt(now()).reach), vd: me.vd, vx: me.vx, sit: me.sit, joined }), me, openOldBottle, onPicked, feet: () => feet, rememberWord, weekHint, castle: () => castles, items: () => items, setWX, buildCastle, addItem, spawnReset: () => { itemEpoch = -1; }, beaconWord, crabs: () => crabs, gull: () => gull, porpNow: () => { porpNext = 0; }, porp: () => porp, FIREWORKS, weekSentence, cst: () => cst, constelPts, lanterns, writings, dex: () => dex, high: () => HIGH_NOW, setSit, peers, xy: (x, d) => [xOf(x, d), yOf(d)], shots, aim: () => aimDrag, termToday, questionOf, qAnswers, flocks, gold: () => GOLD, hitQuestion, walkerNow, npc: () => npc, meteors, storyOf, ball: () => ballPos(now()), omok: () => omok, glassHave, mapHave, photoHave, mapPieceToday, openOldBottle, setOldBottle: () => { oldBottleAt = 0; }, giveAnchovy, flockG, stormStars: () => stormStars, toads, setNeck, onPicked, shellN: () => shellN };   // 시험용
 nick.addEventListener('keydown', e => { if (e.key === 'Enter') enter(); });
