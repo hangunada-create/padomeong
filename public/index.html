@@ -201,7 +201,7 @@
 <h1>대반동 파도멍</h1>
 <p>대반동 파도멍은 전라남도 목포 대반동 바닷가를 옮겨 놓은 웹 공간이에요. 목포대교와 고하도가 보이는 모래사장에 앉아, 실제 목포의 물때와 날씨에 맞춰 밀려오고 빠지는 파도를 다른 사람들과 함께 봐요.</p>
 <p>로그인도, 앱 설치도, 결제도 없어요. 들어와서 앉아 있기만 해도 괜찮아요. 유리병에 한 줄을 적어 띄우면 다른 누군가에게 닿고, 받은 병에는 답장을 할 수 있어요. 바닷가에는 늘 같은 자리에서 바다를 보는 나그네가 있고, 모래 위에는 대반동에 얽힌 이야기의 단서가 숨어 있어요.</p>
-<p>토요일에는 고하도로 건너가는 작은 배가 와요. 고하도에서는 조선육지면발상지 비석과 목화밭을 볼 수 있어요.</p>
+<p>낮 동안 물가에 매인 작은 배를 타면 고하도로 건너갈 수 있어요. 고하도에서는 조선육지면발상지 비석과 목화밭을 볼 수 있어요.</p>
 <p>목포 자유시장의 이상한 생선가게 이음수산이 만들었어요.</p>
 </div>
 <canvas id="sea"></canvas>
@@ -250,7 +250,7 @@
 <div id="clueSheet" class="sheet" style="max-height:86vh;overflow-y:auto"><div class="k" id="clueHead"></div><canvas id="clueCanvas" width="320" height="120" style="width:100%;max-width:320px;display:block;margin:8px auto"></canvas><div class="msg" id="clueMsg" style="font-size:15px"></div><div class="note" id="clueNote"></div><div class="row"><button class="main" id="clueClose">수첩에 적어 두기</button></div></div>
 <div id="noteSheet" class="sheet"><div class="k">수첩 · 대반동에서 주운 것들</div><div id="noteList" style="font-size:14px;line-height:1.6;max-height:52vh;overflow-y:auto"></div><div class="note" id="noteHint"></div><div class="row"><button class="main" id="noteClose">닫기</button></div></div>
 <div id="boatSheet" class="sheet"><div class="k">작은 배가 바다 건너 고하도 선착장으로 가요</div>
-<div class="note">일주일에 한 번, 토요일에만 대반동 물가에 와서 하루 종일 기다리는 배예요. 돌아오는 배는 언제든 탈 수 있어요.</div>
+<div class="note">날마다 아침 9시부터 저녁 6시까지 대반동 물가에서 기다리는 배예요. 돌아오는 배는 언제든 탈 수 있어요.</div>
 <div class="row"><button class="sub" id="boatNo">다음에</button><button class="main" id="boatGo">건너가기</button></div></div>
 <div id="stoneSheet" class="sheet"><div class="k">고하도 선착장 곁의 비석</div>
 <div class="stone"><div class="big">朝鮮陸地綿發祥之地</div><div class="rd">조선육지면발상지지 · '조선 육지면이 처음 자란 땅'</div></div>
@@ -3818,12 +3818,12 @@ function drawTraces(pn, nf) {
 }
 
 /* ───────── 고하도 가는 작은 배 ─────────
-   토요일 하루 동안 대반동 물가(BOAT_X)에 작은 나룻배가 매여 있다. 타면 고하도 선착장으로 건너간다.
+   날마다 아침 9시부터 저녁 6시까지 대반동 물가(BOAT_X)에 작은 나룻배가 매여 있다. 타면 고하도 선착장으로 건너간다.
    고하도에 내리면 바로 앞에 '조선육지면발상지지' 비석, 그 뒤로 목화밭이 바람에 흔들린다. 고하도는 모두가 함께 쓰는 한 곳. */
 let SCENE = 'beach', boatWant = false, boatTold = '', stoneWant = false, stoneSeen = false;
 const BOAT_X = 170, GX = 1600;     // 배는 대반동 왼쪽 끝 물가에
 const GCALM = ['바람이 지나가면 목화가 먼저 알아요', '비석 앞에서 잠깐 멈춰도 좋아요', '하얀 솜이 터지는 소리는 아주 작아요', '바다 건너 대반동이 보이는 섬이에요'];
-const boatDay = ms => kst(ms).wd === 6 || FAST || /gohado/.test(location.hash);   // #gohado: 요일과 상관없이 배가 보이는 미리보기
+const boatDay = ms => { const h = kst(ms).h; return (h >= 9 && h < 18) || FAST || /gohado/.test(location.hash); };   // 날마다 아침 9시~저녁 6시 · #gohado: 시간과 상관없이 보이는 미리보기
 const placeName = document.getElementById('placeName'), boatSheet = document.getElementById('boatSheet'), stoneSheet = document.getElementById('stoneSheet'), fadeEl = document.getElementById('fade');
 function boatSpot() { return { x: BOAT_X, d: Math.max(edgeD(0.15), -0.2) - 0.05 }; }   // 물때만 따라 움직이고 파도엔 흔들리기만
 function drawBoat(x, y, s, pn, nf, moored) {      // 작은 나무 나룻배 (노 하나, 밧줄)
@@ -3849,7 +3849,6 @@ function hitBeachBoat(cx, cy, dE) {
 }
 function boatTick() {
   if (SCENE !== 'beach' || !joined) return;
-  if (boatDay(now()) && boatTold !== dayKey(now())) { boatTold = dayKey(now()); setTimeout(() => toast('오늘은 토요일 · 물가에 고하도로 건너가는 작은 배가 와 있어요'), 4000); }
   if (boatWant && Math.abs(me.x - BOAT_X) < 160 && me.tx == null) { boatWant = false; boatSheet.classList.add('on'); wake(); preloadBoat(); }
 }
 document.getElementById('boatNo').addEventListener('click', () => boatSheet.classList.remove('on'));
