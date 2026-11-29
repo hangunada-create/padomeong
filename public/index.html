@@ -3797,15 +3797,17 @@ const BACK_KEYS = [['ROMANTIC', '로맨틱', '낭만', 'ROMANTICMOKPO', '로맨�
 const BACK_HINT = '진짜 대반동 모래사장에 서 있는 글씨가 무슨 목포라고 부르는지, 그리고 용머리가 보이는 맨 끝 방파제 가로등의 번호. 두 가지를 이 바다 모래에 써 보세요.';
 const BACK_TEXT = '진짜 대반동 모래를 밟고 왔군요.\n\n방파제 끝 29번 가로등은 해가 지면 혼자 켜져서, 용머리를 돌아 나가는 배를 끝까지 비춰 줘요.\n\n오늘부터 이 바다에도 그 불빛이 하나 켜져요. 당신 화면에만.';
 // 뒷면을 연 사람의 바다에만: 오른쪽 끝 물가에 29번 가로등(해가 지면 켜져 물 위에 빛 기둥), 왼쪽 끝에 커다란 두 사람 동상과 'Romantic' 글씨
-const LAMP29 = { x: 3000, d: -0.1 }, STATUE = { x: 60, d: 0.24 }, ROMA = { x: 150, d: 0.2 };
+const LAMP29 = { x: 3290, d: 0.34 }, STATUE = { x: -110, d: 0.34 }, ROMA = { x: -40, d: 0.5 };   // 셋 다 걸어 갈 수 없는 끝(40~3160 밖)의 모래 위
 function drawLamp29(pn, nf) {
   if (!backDone() || SCENE !== 'beach') return;
-  const s = sOf(LAMP29.d) * 2.2, x = xOf(LAMP29.x, LAMP29.d), y = yOf(LAMP29.d);
+  const s = sOf(LAMP29.d) * 1.8, x = xOf(LAMP29.x, LAMP29.d), y = yOf(LAMP29.d);
   if (x < -60 || x > W + 60) return;
   const on = nf > 0.35, f = on ? 0.9 + Math.sin(pn / 700) * 0.04 : 0;
   ctx.save();
-  if (on) {                                              // 물 위로 길게 흔들리는 빛
-    for (let k = 0; k < 14; k++) { const yy = y + k * 5 * s, w = (5 + k * 1.2) * s * (0.7 + 0.3 * Math.sin(pn / 300 + k)); ctx.fillStyle = `rgba(255,205,130,${0.28 * f * (1 - k / 14)})`; ctx.fillRect(x - w / 2 + Math.sin(pn / 500 + k * 0.8) * 2 * s, yy, w, 2.2 * s); }
+  if (on) {                                              // 모래 위에 둥글게 떨어지는 불빛
+    const g = ctx.createRadialGradient(x + 8 * s, y, 0, x + 8 * s, y, 46 * s);
+    g.addColorStop(0, `rgba(255,205,130,${0.35 * f})`); g.addColorStop(1, 'rgba(255,205,130,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x + 8 * s, y, 46 * s, 12 * s, 0, 0, 6.3); ctx.fill();
   }
   ctx.fillStyle = nf > 0.5 ? '#2c3038' : '#59606a'; ctx.fillRect(x - 1.6 * s, y - 70 * s, 3.2 * s, 70 * s);          // 기둥
   ctx.fillRect(x - 1.6 * s, y - 70 * s, 12 * s, 2.4 * s);                                                       // 팔
