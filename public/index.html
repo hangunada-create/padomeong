@@ -210,7 +210,7 @@
 <div id="tools" class="hud">
   <button id="timeBtn" class="chip">지금 시간</button>
   <button id="sndBtn" class="chip">소리 켜짐</button>
-  <div id="sndPanel"><label>파도 소리 <input type="range" id="volWave" min="0" max="100" step="5"></label><label>효과음 <input type="range" id="volFx" min="0" max="100" step="5"></label><button id="sndToggle" class="chip">소리 끄기</button></div>
+  <div id="sndPanel"><label>파도 소리 <input type="range" id="volWave" min="0" max="100" step="5"></label><button id="sndToggle" class="chip">소리 끄기</button></div>
 </div>
 <div id="hint" class="hud">모래사장을 눌러 걸어가 보세요 · 다른 사람을 누르면 손을 흔들어요</div>
 <div id="credit" class="hud"><span id="sndCredit" style="display:none">파도소리 Andrew Holman · 뱃고동 tierrafilm (CC0) · 배 소리 joedeshon, juskiddink (CC BY) · freesound.org · </span>물때 국립해양조사원 예보(목포) · 날씨 기상청</div>
@@ -4782,8 +4782,8 @@ requestAnimationFrame(frame);
    잔잔한 물가 소리: 낮게 깔리는 웅웅거림 없이, 부드러운 '쏴아' 두 겹이 번갈아 오가고
    물이 빠질 때 잔거품 소리가 살짝 얹힌다. */
 let AC = null, master, fxOut, bedG, fizzG, layA, layB, soundOn = true, recMode = false;
-let volWave = +load('pm_volwave', '1'), volFx = +load('pm_volfx', '1');   // 파도 소리, 효과음 크기 (0~1)
-if (!(volWave >= 0 && volWave <= 1)) volWave = 1; if (!(volFx >= 0 && volFx <= 1)) volFx = 1;
+let volWave = +load('pm_volwave', '1');   // 파도 소리 크기 (0~1)
+if (!(volWave >= 0 && volWave <= 1)) volWave = 1;
 function pinkBuffer(sec) {
   const len = Math.floor(AC.sampleRate * sec), buf = AC.createBuffer(2, len, AC.sampleRate);
   for (let ch = 0; ch < 2; ch++) {
@@ -4818,7 +4818,7 @@ function startAudio() {
   try {
     AC = new (window.AudioContext || window.webkitAudioContext)();
     master = AC.createGain(); master.gain.value = 0; master.connect(AC.destination);
-    fxOut = AC.createGain(); fxOut.gain.value = volFx; fxOut.connect(AC.destination);   // 효과음(뱃고동·배·불꽃·발소리…)은 모두 여기로
+    fxOut = AC.createGain(); fxOut.gain.value = 1; fxOut.connect(AC.destination);   // 효과음(뱃고동·배·불꽃·발소리…)은 모두 여기로
     loadRecording().then(ok => { if (!ok) buildSynth(); });
     setInterval(tickAudio, 80);
   } catch (e) { AC = null; }
@@ -4866,7 +4866,7 @@ function washEnv(wv) {      // 밀려올 때 서서히 커지고, 빠질 때 길
 function tickAudio() {
   if (!AC) return;
   const t = now(), c = AC.currentTime;
-  if (fxOut) fxOut.gain.setTargetAtTime(soundOn ? volFx : 0, c, 0.1);
+  if (fxOut) fxOut.gain.setTargetAtTime(soundOn ? 1 : 0, c, 0.1);
   if (recMode) { master.gain.setTargetAtTime(soundOn ? volWave * 0.9 * (1 - 0.3 * clamp(me.d, 0, 1)) : 0, c, 1.2); return; }
   if (!fizzG) return;
   const w1 = waveAt(t), w2 = waveAt(t + WAVE_T * 0.47);     // 눈에 보이는 파도 + 그 사이를 메우는 작은 물결
@@ -5069,8 +5069,8 @@ window.addEventListener('pointermove', () => { if (!document.body.classList.cont
 window.addEventListener('pointerdown', wake, true);
 
 const sndBtn = document.getElementById('sndBtn'), timeBtn = document.getElementById('timeBtn');
-const sndPanel = document.getElementById('sndPanel'), volWaveEl = document.getElementById('volWave'), volFxEl = document.getElementById('volFx'), sndToggle = document.getElementById('sndToggle');
-volWaveEl.value = Math.round(volWave * 100); volFxEl.value = Math.round(volFx * 100);
+const sndPanel = document.getElementById('sndPanel'), volWaveEl = document.getElementById('volWave'), sndToggle = document.getElementById('sndToggle');
+volWaveEl.value = Math.round(volWave * 100);
 function sndLabel() { sndBtn.textContent = soundOn ? '소리 켜짐' : '소리 꺼짐'; sndToggle.textContent = soundOn ? '소리 끄기' : '소리 켜기'; }
 sndBtn.addEventListener('click', e => { e.stopPropagation(); sndPanel.classList.toggle('on'); startAudio(); if (AC && AC.state === 'suspended') AC.resume(); });
 sndPanel.addEventListener('click', e => e.stopPropagation());
@@ -5078,8 +5078,7 @@ sndPanel.addEventListener('pointerdown', e => e.stopPropagation());
 document.addEventListener('pointerdown', e => { if (sndPanel.classList.contains('on') && !sndPanel.contains(e.target) && e.target !== sndBtn) sndPanel.classList.remove('on'); });
 sndToggle.addEventListener('click', () => { soundOn = !soundOn; sndLabel(); startAudio(); if (AC && AC.state === 'suspended') AC.resume(); });
 volWaveEl.addEventListener('input', () => { volWave = volWaveEl.value / 100; save('pm_volwave', String(volWave)); });
-volFxEl.addEventListener('input', () => { volFx = volFxEl.value / 100; save('pm_volfx', String(volFx)); if (fxOut && soundOn) fxOut.gain.value = volFx; });
-volFxEl.addEventListener('change', () => { if (volFx > 0) boom(0.25, 1600, 0.35); });   // 효과음 크기를 놓으면 한 번 들려 준다
+
 timeBtn.addEventListener('click', () => { timeMode = (timeMode + 1) % TIME_MODES.length; timeBtn.textContent = TIME_MODES[timeMode][0]; });
 
 /* ───────── 입장 ───────── */
@@ -5093,7 +5092,7 @@ const sw = document.getElementById('swatches'), nick = document.getElementById('
    pm_letter1  처음 온 사람에게 가는 병을 받았는지('1')
    pm_clue     대반동 숨은 이야기 단서 수        pm_mybottles 내가 띄운 병 [번호, 읽힌 수, 열쇠, 본 답장 수, 글]
    pm_name / pm_color / pm_gender / pm_seat / pm_neck…   내 모습
-   pm_volwave / pm_volfx   파도 소리 / 효과음 크기(0~1)
+   pm_volwave  파도 소리 크기(0~1)
    그 밖: pm_week, pm_walker, pm_storm, pm_shells, pm_rit, pm_photos, pm_oldday, pm_map, pm_glass, pm_fw, pm_constel, pm_cardhung, pm_inst, pm_neckmade, pm_test */
 function load(k, f) { try { const v = localStorage.getItem(k); return v === null ? f : v; } catch (e) { return f; } }
 function save(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
