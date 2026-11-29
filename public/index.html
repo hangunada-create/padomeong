@@ -37,7 +37,7 @@
   #top b { font-size: 17px; letter-spacing: .08em; font-weight: 600; }
   #count { font-size: 13px; opacity: .9; margin-top: 3px; }
 
-  #tools { top: max(14px, env(safe-area-inset-top)); right: 14px; display: flex; gap: 8px; }
+  #tools { top: max(14px, env(safe-area-inset-top)); right: 14px; display: flex; gap: 8px; z-index: 6; }
   .chip { border: 0; border-radius: 999px; padding: 9px 13px; font: inherit; font-size: 13px; color: #fff;
           background: rgba(20,40,70,.38); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); cursor: pointer; }
   .chip:active { transform: scale(.96); }
@@ -87,6 +87,8 @@
   #acts { left: 50%; bottom: calc(max(26px, env(safe-area-inset-bottom)) + 62px); transform: translateX(-50%);
           display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; white-space: nowrap; width: max-content; max-width: 94vw; }
   #acts .chip { padding: 8px 11px; font-size: 12.5px; }
+  #sndPanel { display: none; position: absolute; right: 0; top: calc(100% + 6px); background: rgba(20,28,48,.94); backdrop-filter: blur(6px); border-radius: 14px; padding: 10px 12px; z-index: 30; min-width: 190px; color: #fff; font-size: 13px; }
+  #sndPanel.on { display: block; } #sndPanel label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 8px; } #sndPanel input { width: 110px; } #sndPanel .chip { width: 100%; margin-top: 2px; }
   #acts .chip.on { background: rgba(255,255,255,.88); color: #24435c; }
   #sendBtn, #kiteBtn, #lanternBtn, #fwBtn, #feedBtn, #toadBtn, #gcBtn { display: none; }
   #sendBtn.on, #kiteBtn.on, #lanternBtn.on, #fwBtn.on, #feedBtn.on, #toadBtn.on, #gcBtn.on { display: inline-block; }
@@ -208,6 +210,7 @@
 <div id="tools" class="hud">
   <button id="timeBtn" class="chip">지금 시간</button>
   <button id="sndBtn" class="chip">소리 켜짐</button>
+  <div id="sndPanel"><label>파도 소리 <input type="range" id="volWave" min="0" max="100" step="5"></label><label>효과음 <input type="range" id="volFx" min="0" max="100" step="5"></label><button id="sndToggle" class="chip">소리 끄기</button></div>
 </div>
 <div id="hint" class="hud">모래사장을 눌러 걸어가 보세요 · 다른 사람을 누르면 손을 흔들어요</div>
 <div id="credit" class="hud"><span id="sndCredit" style="display:none">파도소리 Andrew Holman · 뱃고동 tierrafilm (CC0) · 배 소리 joedeshon, juskiddink (CC BY) · freesound.org · </span>물때 국립해양조사원 예보(목포) · 날씨 기상청</div>
@@ -2690,7 +2693,7 @@ function boom(vol, freq, dur) {
     for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
     const src = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
     f.type = 'lowpass'; f.frequency.value = freq; g.gain.value = vol * 0.5;
-    src.buffer = buf; src.connect(f); f.connect(g); g.connect(AC.destination); src.start();
+    src.buffer = buf; src.connect(f); f.connect(g); g.connect(fxOut); src.start();
   } catch (e) {}
 }
 function hexRgb(c) { const n = parseInt(c.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255].join(','); }
@@ -3245,7 +3248,7 @@ function chime(freqs = [880, 1320], vol = 0.25) {
     freqs.forEach((f, i) => {
       const o = AC.createOscillator(), g = AC.createGain(), t0 = AC.currentTime + i * 0.18;
       o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t0 + 2.2);
-      o.connect(g); g.connect(AC.destination); o.start(t0); o.stop(t0 + 2.3);
+      o.connect(g); g.connect(fxOut); o.start(t0); o.stop(t0 + 2.3);
     });
   } catch (e) {}
 }
@@ -3257,7 +3260,7 @@ function sfxSplash() {                     // 촤악: 짧은 물보라 소리
     for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2);
     const src = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(), t0 = AC.currentTime;
     f.type = 'bandpass'; f.frequency.setValueAtTime(2600, t0); f.frequency.exponentialRampToValueAtTime(700, t0 + 0.6); f.Q.value = 0.8;
-    g.gain.value = 0.35; src.buffer = buf; src.connect(f); f.connect(g); g.connect(AC.destination); src.start(t0);
+    g.gain.value = 0.35; src.buffer = buf; src.connect(f); f.connect(g); g.connect(fxOut); src.start(t0);
   } catch (e) {}
 }
 
@@ -3266,7 +3269,7 @@ function sfxSplash() {                     // 촤악: 짧은 물보라 소리
 const boatBufs = {};
 function boatSound(kind) {
   if (!AC || !soundOn || AC.state !== 'running') return;
-  const play = buf => { const src = AC.createBufferSource(), g = AC.createGain(); g.gain.value = 0.9; src.buffer = buf; src.connect(g); g.connect(AC.destination); src.start(); };
+  const play = buf => { const src = AC.createBufferSource(), g = AC.createGain(); g.gain.value = 0.9; src.buffer = buf; src.connect(g); g.connect(fxOut); src.start(); };
   if (boatBufs[kind]) return play(boatBufs[kind]);
   fetch(`boat-${kind}.mp3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => AC.decodeAudioData(b))
     .then(buf => { boatBufs[kind] = buf; play(buf); }).catch(() => sfxBoard(kind === 'land'));
@@ -3278,7 +3281,7 @@ function sfxBoard(arrive) {
   if (!AC || !soundOn || AC.state !== 'running') return;
   try {
     const T = AC.currentTime, comp = AC.createDynamicsCompressor(), out = AC.createGain();
-    comp.threshold.value = -18; comp.ratio.value = 4; out.gain.value = 1.6; out.connect(comp); comp.connect(AC.destination);
+    comp.threshold.value = -18; comp.ratio.value = 4; out.gain.value = 1.6; out.connect(comp); comp.connect(fxOut);
     const noise = sec => { const n = Math.floor(AC.sampleRate * sec), b = AC.createBuffer(1, n, AC.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; const s = AC.createBufferSource(); s.buffer = b; return s; };
     const env = (g, t, a, peak, dec) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + dec); };
     const knock = (t, f, vol) => {                 // 나무 판자를 밟는 '톡·쿵'
@@ -4008,8 +4011,8 @@ async function playHorn() {
       const src = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(), dl = AC.createDelay(1), fb = AC.createGain(), wet = AC.createGain();
       src.buffer = buf; f.type = 'lowpass'; f.frequency.value = 2400; g.gain.value = 0.75;
       dl.delayTime.value = 0.32; fb.gain.value = 0.28; wet.gain.value = 0.35;
-      src.connect(f); f.connect(g); g.connect(AC.destination);
-      g.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(AC.destination);
+      src.connect(f); f.connect(g); g.connect(fxOut);
+      g.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(fxOut);
       src.start();
       return;
     } catch (e) {}
@@ -4019,7 +4022,7 @@ async function playHorn() {
       const t0 = AC.currentTime + st, g = AC.createGain(), f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;
       g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.22, t0 + 0.25); g.gain.setValueAtTime(0.22, t0 + dur); g.gain.exponentialRampToValueAtTime(0.001, t0 + dur + 1.2);
       for (const fr of [98, 147, 196]) { const o = AC.createOscillator(); o.type = 'sawtooth'; o.frequency.value = fr; o.connect(f); o.start(t0); o.stop(t0 + dur + 1.3); }
-      f.connect(g); g.connect(AC.destination);
+      f.connect(g); g.connect(fxOut);
     }
   } catch (e) {}
 }
@@ -4276,7 +4279,7 @@ function sfxStep() {
     const n = AC.sampleRate * 0.18, buf = AC.createBuffer(1, n, AC.sampleRate), dd = buf.getChannelData(0);
     for (let i = 0; i < n; i++) dd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
     const src = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
-    f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = 0.22; src.buffer = buf; src.connect(f); f.connect(g); g.connect(AC.destination); src.start();
+    f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = 0.22; src.buffer = buf; src.connect(f); f.connect(g); g.connect(fxOut); src.start();
   } catch (e) {}
 }
 function drawFootprints(pn, t, wv) {
@@ -4314,7 +4317,7 @@ function sfxShell() {                     // 소라 속 바다: 먼 파도 소�
     out.gain.setValueAtTime(0, t0); out.gain.linearRampToValueAtTime(1, t0 + 2.2); out.gain.setValueAtTime(1, t0 + L - 2.5); out.gain.linearRampToValueAtTime(0, t0 + L);
     const d1 = AC.createDelay(1), d2 = AC.createDelay(1), fb = AC.createGain(), wet = AC.createGain();   // 소라 속 메아리
     d1.delayTime.value = 0.23; d2.delayTime.value = 0.37; fb.gain.value = 0.35; wet.gain.value = 0.5;
-    out.connect(AC.destination); out.connect(d1); d1.connect(fb); fb.connect(d2); d2.connect(fb); d2.connect(wet); wet.connect(AC.destination);
+    out.connect(fxOut); out.connect(d1); d1.connect(fb); fb.connect(d2); d2.connect(fb); d2.connect(wet); wet.connect(fxOut);
     let src;                                                                                              // 1) 먼 바다
     if (waveBuf) { src = AC.createBufferSource(); src.buffer = waveBuf; src.playbackRate.value = 0.8; }
     else { const n = AC.sampleRate * L, b = AC.createBuffer(1, n, AC.sampleRate), dd = b.getChannelData(0); let v = 0; for (let i = 0; i < n; i++) { v = 0.985 * v + 0.15 * (Math.random() * 2 - 1); dd[i] = v; } src = AC.createBufferSource(); src.buffer = b; }
@@ -4426,7 +4429,7 @@ function gullCry(vol = 0.3, pitch = 1, n = 2, delay = 0) {
       o.frequency.setValueAtTime(1300 * pitch, t0); o.frequency.linearRampToValueAtTime(2100 * pitch, t0 + 0.07); o.frequency.exponentialRampToValueAtTime(850 * pitch, t0 + 0.34);
       l.frequency.value = 28; lg.gain.value = 70 * pitch; l.connect(lg); lg.connect(o.frequency);
       g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + 0.03); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.36);
-      o.connect(f); f.connect(g); g.connect(AC.destination); o.start(t0); l.start(t0); o.stop(t0 + 0.4); l.stop(t0 + 0.4);
+      o.connect(f); f.connect(g); g.connect(fxOut); o.start(t0); l.start(t0); o.stop(t0 + 0.4); l.stop(t0 + 0.4);
     }
   } catch (e) {}
 }
@@ -4778,7 +4781,9 @@ requestAnimationFrame(frame);
 /* ───────── 파도 소리 (녹음 파일 없이 합성) ─────────
    잔잔한 물가 소리: 낮게 깔리는 웅웅거림 없이, 부드러운 '쏴아' 두 겹이 번갈아 오가고
    물이 빠질 때 잔거품 소리가 살짝 얹힌다. */
-let AC = null, master, bedG, fizzG, layA, layB, soundOn = true, recMode = false;
+let AC = null, master, fxOut, bedG, fizzG, layA, layB, soundOn = true, recMode = false;
+let volWave = +load('pm_volwave', '1'), volFx = +load('pm_volfx', '1');   // 파도 소리, 효과음 크기 (0~1)
+if (!(volWave >= 0 && volWave <= 1)) volWave = 1; if (!(volFx >= 0 && volFx <= 1)) volFx = 1;
 function pinkBuffer(sec) {
   const len = Math.floor(AC.sampleRate * sec), buf = AC.createBuffer(2, len, AC.sampleRate);
   for (let ch = 0; ch < 2; ch++) {
@@ -4813,6 +4818,7 @@ function startAudio() {
   try {
     AC = new (window.AudioContext || window.webkitAudioContext)();
     master = AC.createGain(); master.gain.value = 0; master.connect(AC.destination);
+    fxOut = AC.createGain(); fxOut.gain.value = volFx; fxOut.connect(AC.destination);   // 효과음(뱃고동·배·불꽃·발소리…)은 모두 여기로
     loadRecording().then(ok => { if (!ok) buildSynth(); });
     setInterval(tickAudio, 80);
   } catch (e) { AC = null; }
@@ -4860,7 +4866,8 @@ function washEnv(wv) {      // 밀려올 때 서서히 커지고, 빠질 때 길
 function tickAudio() {
   if (!AC) return;
   const t = now(), c = AC.currentTime;
-  if (recMode) { master.gain.setTargetAtTime(soundOn ? 0.9 * (1 - 0.3 * clamp(me.d, 0, 1)) : 0, c, 1.2); return; }
+  if (fxOut) fxOut.gain.setTargetAtTime(soundOn ? volFx : 0, c, 0.1);
+  if (recMode) { master.gain.setTargetAtTime(soundOn ? volWave * 0.9 * (1 - 0.3 * clamp(me.d, 0, 1)) : 0, c, 1.2); return; }
   if (!fizzG) return;
   const w1 = waveAt(t), w2 = waveAt(t + WAVE_T * 0.47);     // 눈에 보이는 파도 + 그 사이를 메우는 작은 물결
   const e1 = washEnv(w1), e2 = washEnv(w2) * 0.45;
@@ -4876,7 +4883,7 @@ function tickAudio() {
   fizzG.gain.setTargetAtTime(0.10 * fizz * (0.75 + 0.25 * Math.random()), c, 0.12);
   bedG.gain.setTargetAtTime(0.10 + 0.02 * Math.sin(c * 0.23), c, 0.8);
   const near = 1 - 0.35 * clamp(me.d, 0, 1);      // 물가에 가까울수록 조금 크게
-  master.gain.setTargetAtTime(soundOn ? 0.8 * near : 0, c, 1.2);   // 처음엔 천천히 커짐
+  master.gain.setTargetAtTime(soundOn ? volWave * 0.8 * near : 0, c, 1.2);   // 처음엔 천천히 커짐
 }
 
 /* ───────── 함께 보기 (서버 연결) ───────── */
@@ -5062,7 +5069,17 @@ window.addEventListener('pointermove', () => { if (!document.body.classList.cont
 window.addEventListener('pointerdown', wake, true);
 
 const sndBtn = document.getElementById('sndBtn'), timeBtn = document.getElementById('timeBtn');
-sndBtn.addEventListener('click', () => { soundOn = !soundOn; sndBtn.textContent = soundOn ? '소리 켜짐' : '소리 꺼짐'; startAudio(); if (AC && AC.state === 'suspended') AC.resume(); });
+const sndPanel = document.getElementById('sndPanel'), volWaveEl = document.getElementById('volWave'), volFxEl = document.getElementById('volFx'), sndToggle = document.getElementById('sndToggle');
+volWaveEl.value = Math.round(volWave * 100); volFxEl.value = Math.round(volFx * 100);
+function sndLabel() { sndBtn.textContent = soundOn ? '소리 켜짐' : '소리 꺼짐'; sndToggle.textContent = soundOn ? '소리 끄기' : '소리 켜기'; }
+sndBtn.addEventListener('click', e => { e.stopPropagation(); sndPanel.classList.toggle('on'); startAudio(); if (AC && AC.state === 'suspended') AC.resume(); });
+sndPanel.addEventListener('click', e => e.stopPropagation());
+sndPanel.addEventListener('pointerdown', e => e.stopPropagation());
+document.addEventListener('pointerdown', e => { if (sndPanel.classList.contains('on') && !sndPanel.contains(e.target) && e.target !== sndBtn) sndPanel.classList.remove('on'); });
+sndToggle.addEventListener('click', () => { soundOn = !soundOn; sndLabel(); startAudio(); if (AC && AC.state === 'suspended') AC.resume(); });
+volWaveEl.addEventListener('input', () => { volWave = volWaveEl.value / 100; save('pm_volwave', String(volWave)); });
+volFxEl.addEventListener('input', () => { volFx = volFxEl.value / 100; save('pm_volfx', String(volFx)); if (fxOut && soundOn) fxOut.gain.value = volFx; });
+volFxEl.addEventListener('change', () => { if (volFx > 0) boom(0.25, 1600, 0.35); });   // 효과음 크기를 놓으면 한 번 들려 준다
 timeBtn.addEventListener('click', () => { timeMode = (timeMode + 1) % TIME_MODES.length; timeBtn.textContent = TIME_MODES[timeMode][0]; });
 
 /* ───────── 입장 ───────── */
@@ -5076,6 +5093,7 @@ const sw = document.getElementById('swatches'), nick = document.getElementById('
    pm_letter1  처음 온 사람에게 가는 병을 받았는지('1')
    pm_clue     대반동 숨은 이야기 단서 수        pm_mybottles 내가 띄운 병 [번호, 읽힌 수, 열쇠, 본 답장 수, 글]
    pm_name / pm_color / pm_gender / pm_seat / pm_neck…   내 모습
+   pm_volwave / pm_volfx   파도 소리 / 효과음 크기(0~1)
    그 밖: pm_week, pm_walker, pm_storm, pm_shells, pm_rit, pm_photos, pm_oldday, pm_map, pm_glass, pm_fw, pm_constel, pm_cardhung, pm_inst, pm_neckmade, pm_test */
 function load(k, f) { try { const v = localStorage.getItem(k); return v === null ? f : v; } catch (e) { return f; } }
 function save(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
