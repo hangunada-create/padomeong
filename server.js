@@ -579,7 +579,7 @@ wss.on('connection', (ws, req) => {
       }
       const room = pickRoom();
       const me = { ws, room, x: clamp(num(m.x, WORLD_W / 2), 40, WORLD_W - 40), d: clamp(num(m.d, 0.8), D_MIN, D_MAX),
-                   sit: m.sit ? 1 : 0, k: m.k ? 1 : 0, g: m.g === 'f' ? 'f' : 'm', st: ['mat', 'chair'].includes(m.st) ? m.st : 'mat', n: m.n ? 1 : 0, color: clamp(Math.floor(num(m.color, 0)), 0, 7), name: cleanName(m.name), bot: isBot, tok: myTok };
+                   sit: m.sit ? 1 : 0, k: m.k ? 1 : 0, g: m.g === 'f' ? 'f' : 'm', st: ['mat', 'chair'].includes(m.st) ? m.st : 'mat', n: clamp(Math.floor(num(m.n, 0)), 0, 3), color: clamp(Math.floor(num(m.color, 0)), 0, 7), name: cleanName(m.name), bot: isBot, tok: myTok };
       if (!rooms.has(room)) rooms.set(room, new Set());
       const list = [];
       for (const pid of rooms.get(room)) { const p = people.get(pid); if (p && !p.gone) list.push([pid, p.x, p.d, p.sit, p.color, p.name, p.k, p.g, p.st, p.n]); }
@@ -686,7 +686,7 @@ wss.on('connection', (ws, req) => {
       sendRoom(me.room, { t: 'pf', id, ax, ay }, id);
 
     } else if (m.t === 'look') {                  // 앉을 것·목걸이 바꾸기
-      me.st = ['mat', 'chair'].includes(m.st) ? m.st : me.st; me.n = m.n ? 1 : 0;
+      me.st = ['mat', 'chair'].includes(m.st) ? m.st : me.st; me.n = clamp(Math.floor(num(m.n, 0)), 0, 3);
       sendRoom(me.room, { t: 'look', id, st: me.st, n: me.n }, id);
 
     } else if (m.t === 'go') {                    // 작은 배를 타고 대반동 ↔ 고하도 (고하도는 모두가 함께 쓰는 한 곳 'G')

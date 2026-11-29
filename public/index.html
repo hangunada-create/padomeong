@@ -248,7 +248,7 @@
 <div id="mungLine"></div>
 <div id="fade"></div>
 <div id="clueSheet" class="sheet" style="max-height:86vh;overflow-y:auto"><div class="k" id="clueHead"></div><canvas id="clueCanvas" width="320" height="120" style="width:100%;max-width:320px;display:block;margin:8px auto"></canvas><div class="msg" id="clueMsg" style="font-size:15px"></div><div class="note" id="clueNote"></div><div class="row"><button class="main" id="clueClose">수첩에 적어 두기</button></div></div>
-<div id="noteSheet" class="sheet"><div class="k">수첩 · 대반동에서 주운 것들</div><div id="noteList" style="font-size:14px;line-height:1.6;max-height:52vh;overflow-y:auto"></div><div class="note" id="noteHint"></div><div class="row"><button class="main" id="noteClose">닫기</button></div></div>
+<div id="noteSheet" class="sheet"><div class="k">수첩 · 대반동에서 주운 것들</div><div id="noteList" style="font-size:14px;line-height:1.6;max-height:52vh;overflow-y:auto"></div><div class="note" id="noteHint"></div><div class="row"><button id="hatBtn" style="display:none">빨간 털모자 쓰기</button><button class="main" id="noteClose">닫기</button></div></div>
 <div id="boatSheet" class="sheet"><div class="k">작은 배가 바다 건너 고하도 선착장으로 가요</div>
 <div class="note">날마다 아침 9시부터 저녁 6시까지 대반동 물가에서 기다리는 배예요. 돌아오는 배는 언제든 탈 수 있어요.</div>
 <div class="row"><button class="sub" id="boatNo">다음에</button><button class="main" id="boatGo">건너가기</button></div></div>
@@ -924,6 +924,7 @@ function drawPerson(a, t, inWater, night) {
       }
       ctx.fillStyle = hair; ctx.beginPath(); ctx.arc(x, y - 52 * s - br, 10 * s, 0, 6.3); ctx.fill();
       if (a.g === 'f') { ctx.beginPath(); ctx.ellipse(x, y - 44 * s - br, 9.5 * s, 11 * s, 0, 0, 6.3); ctx.fill(); }
+      if (a.hat) drawBeanie(x, y - 52 * s - br, s);
       if (night) lantern(x + 30 * s, y - 6 * s, s * 1.1, t, a.seed);
       else { ctx.strokeStyle = '#e9e4da'; ctx.lineWidth = 3 * s; ctx.beginPath(); ctx.moveTo(x + 24 * s, y + 1 * s); ctx.lineTo(x + 15 * s, y - 92 * s); ctx.stroke(); canopy(x + 15 * s, y - 90 * s, 46 * s, 22 * s, pc); }
     }
@@ -944,6 +945,7 @@ function drawPerson(a, t, inWater, night) {
     ctx.fillStyle = hair;
     ctx.beginPath(); ctx.arc(x, y - 39 * s - br, 10 * s, 0, 6.3); ctx.fill();
     if (a.g === 'f') { ctx.beginPath(); ctx.ellipse(x, y - 30 * s - br, 9.5 * s, 12 * s, 0, 0, 6.3); ctx.fill(); }
+    if (a.hat) drawBeanie(x, y - 39 * s - br, s);
     lantern(lx, ly, s * 1.1, t, a.seed);
   } else if (sat) {
     // 파라솔 그늘, 돗자리
@@ -962,6 +964,7 @@ function drawPerson(a, t, inWater, night) {
     ctx.fillStyle = hair;
     ctx.beginPath(); ctx.arc(x, y - 39 * s - br, 10 * s, 0, 6.3); ctx.fill();
     if (a.g === 'f') { ctx.beginPath(); ctx.ellipse(x, y - 30 * s - br, 9.5 * s, 12 * s, 0, 0, 6.3); ctx.fill(); }
+    if (a.hat) drawBeanie(x, y - 39 * s - br, s);
     canopy(x + 15 * s, y - 78 * s, 46 * s, 22 * s, pc);
   } else {
     const moving = a.walk > 0.02;
@@ -996,6 +999,7 @@ function drawPerson(a, t, inWater, night) {
     ctx.fillStyle = hair;
     ctx.beginPath(); ctx.arc(x, y - 64 * s, 10.4 * s, Math.PI * 1.02, Math.PI * 1.98); ctx.closePath(); ctx.fill();
     if (a.neck) drawNecklace(x, y, s);
+    if (a.hat) drawBeanie(x, y - 63 * s, s);
     if (rainy) umbrella(x, y, s, t, a, pc);
     if (night) {               // 손에 든 랜턴이 걸음에 따라 흔들림
       const lx = x + 15 * s + sw * 3 * s, ly = y - 22 * s + Math.abs(sw) * 1.5 * s;
@@ -3775,7 +3779,7 @@ function foundClue(c) {
   document.getElementById('clueHead').textContent = c.head;
   document.getElementById('clueMsg').textContent = c.msg; document.getElementById('clueMsg').style.whiteSpace = 'pre-line';
   const nx = CLUES[clueN];
-  document.getElementById('clueNote').textContent = c.last ? c.note : `수첩에 적었어요 (${clueN}/${CLUES.length}) · ${c.hint}`;
+  document.getElementById('clueNote').textContent = c.last ? c.note + ' · 수첩을 다 읽은 사람에게 나그네와 같은 빨간 털모자가 생겼어요. 수첩에서 써 볼 수 있어요.' : `수첩에 적었어요 (${clueN}/${CLUES.length}) · ${c.hint}`;
   document.getElementById('clueClose').textContent = c.last ? '수첩을 덮기' : '수첩에 적어 두기';
   clueSheet.classList.add('on'); wake(); void nx;
 }
@@ -3785,7 +3789,15 @@ document.getElementById('noteBtn').addEventListener('click', () => {
   if (backDone()) document.getElementById('noteList').insertAdjacentHTML('beforeend', `<div class="it"><b>마지막 장 뒷면</b>${BACK_TEXT.split('\n').filter(Boolean).slice(0, 2).join(' ')}</div>`);
   const nm = document.getElementById('noteMap'); if (nm) drawRouteMap(nm.getContext('2d'), nm.width, nm.height);
   document.getElementById('noteHint').textContent = clueN >= CLUES.length ? (backDone() ? '뒷면까지 다 읽었어요. 언제 와도, 언제 떠나도 괜찮아요.' : `마지막 장 뒷면이 비어 있어요 · ${BACK_HINT}`) : `다음 단서 · ${CLUES[clueN - 1].hint}`;
+  const hb = document.getElementById('hatBtn');
+  hb.style.display = hatEarned() ? '' : 'none';
+  hb.textContent = me.hat ? '빨간 털모자 벗기' : '빨간 털모자 쓰기';
   noteSheet.classList.add('on'); wake();
+});
+document.getElementById('hatBtn').addEventListener('click', () => {
+  const first = load('pm_hat', '') === '';
+  setHat(!me.hat); noteSheet.classList.remove('on');
+  toast(me.hat ? (first ? '나그네와 같은 빨간 털모자를 썼어요 · 다른 사람 화면에도 보여요' : '빨간 털모자를 썼어요') : '털모자를 벗었어요');
 });
 document.getElementById('noteClose').addEventListener('click', () => noteSheet.classList.remove('on'));
 
@@ -4480,7 +4492,7 @@ function onPicked(id) {
 }
 function setNeck(v) {
   me.neck = v; save('pm_neck', v ? '1' : '0');
-  if (ws && online) ws.send(JSON.stringify({ t: 'look', n: v ? 1 : 0, st: me.st }));
+  if (ws && online) ws.send(JSON.stringify({ t: 'look', n: lookBits(), st: me.st }));
 }
 function neckButtons(ex) {
   const made = load('pm_neckmade', '') === '1';
@@ -4493,6 +4505,20 @@ function neckButtons(ex) {
     dexSheet.classList.remove('on');
   };
   ex.appendChild(b);
+}
+function drawBeanie(x, hy, s) {                  // 수첩 앞면을 다 읽은 사람의 빨간 털모자 (나그네와 같은 것)
+  ctx.fillStyle = '#c8504a'; ctx.beginPath(); ctx.arc(x, hy - 1 * s, 10.8 * s, Math.PI * 1.02, Math.PI * 1.98); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(120,30,30,.35)'; ctx.lineWidth = 0.8 * s; ctx.beginPath();
+  for (const k of [-5, 0, 5]) { ctx.moveTo(x + k * s, hy - 2 * s); ctx.lineTo(x + k * 0.6 * s, hy - 10.5 * s); } ctx.stroke();
+  ctx.fillStyle = '#f0e6d2'; ctx.fillRect(x - 11.2 * s, hy - 3 * s, 22.4 * s, 3.4 * s);
+  ctx.beginPath(); ctx.arc(x, hy - 12.6 * s, 3 * s, 0, 6.3); ctx.fill();
+}
+const hatEarned = () => clueN >= CLUES.length;
+me.hat = load('pm_hat', '0') === '1';
+function lookBits() { return (me.neck ? 1 : 0) | (me.hat ? 2 : 0); }
+function setHat(v) {
+  me.hat = v; save('pm_hat', v ? '1' : '0');
+  if (ws && online) ws.send(JSON.stringify({ t: 'look', n: lookBits(), st: me.st }));
 }
 function drawNecklace(x, y, s) {
   const cols = ['#f4efe6', '#e9c9c1', '#d9b98c', '#f4efe6', '#cfe0e6', '#e9c9c1', '#f4efe6'];
@@ -4988,7 +5014,7 @@ function showCount() {
 }
 function addPeer(a) {
   const [id, x, d, sit, color, name, k, g, st, n] = a;
-  peers.set(id, { x, d, vx: x, vd: d, sit: !!sit, kite: !!k, g: g === 'f' ? 'f' : 'm', st: st || 'mat', neck: !!n, color: color | 0, name: String(name || '').slice(0, 10), walk: 0, seed: seedOf(id) });
+  peers.set(id, { x, d, vx: x, vd: d, sit: !!sit, kite: !!k, g: g === 'f' ? 'f' : 'm', st: st || 'mat', neck: !!(n & 1), hat: !!(n & 2), color: color | 0, name: String(name || '').slice(0, 10), walk: 0, seed: seedOf(id) });
 }
 let dupPaused = false;
 function resumeDup() { if (!dupPaused) return; dupPaused = false; retry = 1000; connect(); }
@@ -5000,7 +5026,7 @@ function connect() {
   catch (e) { ws = null; showCount(); return; }
   ws.onopen = () => {
     retry = 2000;
-    ws.send(JSON.stringify({ t: 'join', tok: myTok(), name: me.name, color: me.color, x: Math.round(me.x), d: +me.d.toFixed(3), sit: me.sit ? 1 : 0, k: me.kite ? 1 : 0, g: me.g, st: me.st, n: me.neck ? 1 : 0 }));
+    ws.send(JSON.stringify({ t: 'join', tok: myTok(), name: me.name, color: me.color, x: Math.round(me.x), d: +me.d.toFixed(3), sit: me.sit ? 1 : 0, k: me.kite ? 1 : 0, g: me.g, st: me.st, n: lookBits() }));
   };
   ws.onmessage = ev => {
     let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
@@ -5033,7 +5059,7 @@ function connect() {
     else if (m.t === 'pf') onPeerShot(m);
     else if (m.t === 'gc') onPeerCall(m);
     else if (m.t === 'fx') onPeerFx(m);
-    else if (m.t === 'look') { const p = peers.get(m.id); if (p) { p.st = m.st || 'mat'; p.neck = !!m.n; } }
+    else if (m.t === 'look') { const p = peers.get(m.id); if (p) { p.st = m.st || 'mat'; p.neck = !!(m.n & 1); p.hat = !!(m.n & 2); } }
     else if (m.t === 'snc') sunsetN = m.n | 0;
     else if (m.t === 'ball') onBall(m.b);
     else if (m.t === 'ob') onOmok(m);
@@ -5179,7 +5205,7 @@ const sw = document.getElementById('swatches'), nick = document.getElementById('
    pm_movein / pm_moveout   도감 옮기기 기록      pm_doneno   완성 카드 번호
    pm_letter1  처음 온 사람에게 가는 병을 받았는지('1')
    pm_clue     대반동 숨은 이야기 단서 수   pm_back  수첩 뒷면 열쇠 찾은 것(예: '0,1')        pm_mybottles 내가 띄운 병 [번호, 읽힌 수, 열쇠, 본 답장 수, 글]
-   pm_name / pm_color / pm_gender / pm_seat / pm_neck…   내 모습
+   pm_name / pm_color / pm_gender / pm_seat / pm_neck / pm_hat…   내 모습 (pm_hat: 빨간 털모자 쓰는 중 '1')
    pm_vol      전체 소리 크기(0~1, 파도+효과음)   (pm_volwave: 예전 파도 소리 크기, 이제 안 씀)
    그 밖: pm_week, pm_walker, pm_storm, pm_shells, pm_rit, pm_photos, pm_oldday, pm_map, pm_glass, pm_fw, pm_constel, pm_cardhung, pm_inst, pm_neckmade, pm_test */
 function load(k, f) { try { const v = localStorage.getItem(k); return v === null ? f : v; } catch (e) { return f; } }
