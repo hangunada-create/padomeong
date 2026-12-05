@@ -3678,6 +3678,18 @@ function drawKeeper(pn, t, nf) {               // 바다를 보고 앉은 나그
     ctx.fillStyle = '#2a2420'; ctx.fillRect(lx - 2.5 * s, ly - 8 * s, 5 * s, 7 * s);
     ctx.fillStyle = `rgba(255,214,140,${f})`; ctx.fillRect(lx - 1.6 * s, ly - 7 * s, 3.2 * s, 5 * s);
   }
+  // 비 오면 큰 우산 하나를 강아지 쪽으로 기울여 둘이 같이 쓴다
+  if (rain) {
+    const sway = Math.sin(now0 / 900) * 0.8 * s + (WXF.wind > 6 ? Math.sin(now0 / 160) * 1.6 * s : 0);
+    const tx = x + 15 * s + sway, ty = y - 50 * s;
+    ctx.strokeStyle = '#3a3f47'; ctx.lineWidth = 1.8 * s; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x + 5 * s, y - 14 * s + br); ctx.lineTo(tx, ty - 10 * s); ctx.stroke();
+    canopy(tx, ty, 30 * s, 14 * s, dark ? '#5a6f8a' : '#4f86c6');
+    ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1 * s;                                 // 우산 끝에서 떨어지는 빗방울
+    for (let k = -2; k <= 2; k++) { const dx = tx + k * 14 * s, ph = (now0 / 650 + k * 0.37) % 1;
+      ctx.globalAlpha = 1 - ph; ctx.beginPath(); ctx.moveTo(dx, ty + ph * 26 * s); ctx.lineTo(dx, ty + ph * 26 * s + 3 * s); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+  }
   ctx.restore();
 }
 
