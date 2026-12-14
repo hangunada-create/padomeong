@@ -676,14 +676,15 @@ wss.on('connection', (ws, req) => {
       send(ws, { t: 'wr', ok: true });
       sendRoom(me.room, { t: 'wu', id: w[0], text: w[3] });
 
-    } else if (m.t === 'pf') {                    // 저녁 불꽃 한 발 (한 연결에 한 발, 한 집에 하룻밤 네 발까지)
+    } else if (m.t === 'pf') {                    // 저녁 불꽃 (한 연결에 하룻밤 다섯 발, 한 집에 스무 발까지)
       const k = nightKey();
       if (shotsBy.key !== k) { shotsBy.key = k; shotsBy.n.clear(); }
       const used = shotsBy.n.get(tag) || 0;
-      if (me.shot === k || used >= 4) return;
-      me.shot = k; shotsBy.n.set(tag, used + 1); bump('불꽃');
-      const ax = clamp(num(m.ax, 0), -300, 300), ay = clamp(num(m.ay, -100), -300, 0);
-      sendRoom(me.room, { t: 'pf', id, ax, ay }, id);
+      if (me.shot !== k) { me.shot = k; me.shotN = 0; }
+      if (me.shotN >= 5 || used >= 20) return;
+      me.shotN++; shotsBy.n.set(tag, used + 1); bump('불꽃');
+      const ax = clamp(num(m.ax, 0), -300, 300), ay = clamp(num(m.ay, -100), -300, 0), kk = clamp(Math.floor(num(m.k, 0)), 0, 4);
+      sendRoom(me.room, { t: 'pf', id, ax, ay, k: kk }, id);
 
     } else if (m.t === 'look') {                  // 앉을 것·목걸이 바꾸기
       me.st = ['mat', 'chair'].includes(m.st) ? m.st : me.st; me.n = clamp(Math.floor(num(m.n, 0)), 0, 3);

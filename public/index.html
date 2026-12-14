@@ -225,7 +225,7 @@ body.film > :not(#sea) { display: none !important; }   /* #film: 버튼·글을 
   <button id="sendBtn" class="chip">병 띄우기</button>
   <button id="kiteBtn" class="chip">연 띄우기</button>
   <button id="lanternBtn" class="chip">등 띄우기</button>
-  <button id="fwBtn" class="chip">불꽃 한 발</button>
+  <button id="fwBtn" class="chip">불꽃 5발</button>
   <button id="feedBtn" class="chip">멸치 던지기</button>
   <button id="toadBtn" class="chip">두꺼비집</button>
   <button id="gcBtn" class="chip">끼룩</button>
@@ -1635,7 +1635,7 @@ const ITEMS = [
   ['wish', '별똥별 소원', 3, '별똥별이 지나간 자리를 누르고 소원을 빌었다. 소원은 어디에도 남지 않았다.'],
   ['walker', '해변 산책자', 3, '날마다 같은 시각 해변을 걷는 할머니에게 목포 이야기를 들었다.'],
   ['sunset', '노을 십 분', 3, '해가 지는 십 분 동안 이 바다에 있었다.'],
-  ['myfire', '내가 쏜 불꽃', 3, '저녁 바다에서 딱 한 발, 당겨서 쏘아 올렸다.'],
+  ['myfire', '내가 쏜 불꽃', 3, '저녁 바다에서 당겨서 불꽃을 쏘아 올렸다.'],
   ['sentence', '일주일의 문장', 3, '등대가 일주일 동안 깜빡인 낱말을 이어 노점 앞 모래에 썼다.'],
 ];
 const ITEM = Object.fromEntries(ITEMS.map(([id, name, tier, desc]) => [id, { id, name, tier, desc }]));
@@ -2598,13 +2598,14 @@ function drawFireworks(pn, t) {
     if (joined && st.name !== '시험') { if (!fwSeenAt) fwSeenAt = pn; if (!fwTold && pn - fwSeenAt > (FAST ? 2000 : 10000)) { fwTold = true; addItem('firework', `목포 ${st.name} 불꽃을 함께 봤어요 · 도감에 담았어요`); } }
   }
   if (!rockets.length) return;
-  const hy = horizonY();
+  const HY = horizonY();
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
   for (let i = rockets.length - 1; i >= 0; i--) {
+    const hy = rockets[i].mine !== undefined ? 1e9 : HY;   // 사람이 쏜 불꽃은 낮게 터져도 다 보이게
     const r = rockets[i], e = (pn - r.t0) / 1000, life = r.kind === 'willow' ? 5.2 : r.kind === 'palm' ? 4 : 3.2;
     if (e > life) { rockets.splice(i, 1); continue; }
     if (e < 1) {
-      const y = lerp(hy, r.yb, 1 - Math.pow(1 - e, 2));
+      const y = lerp(HY, r.yb, 1 - Math.pow(1 - e, 2));
       ctx.fillStyle = `rgba(255,230,190,${0.8 * (1 - e * 0.3)})`; ctx.beginPath(); ctx.arc(r.x, y, 1.6 * U, 0, 6.3); ctx.fill();
       if (!r.launched) { r.launched = 1; boom(0.2, 1600, 0.35); }   // 퓽 (불꽃 한 발과 같은 소리)
       continue;
@@ -2669,16 +2670,20 @@ const fwBtn = document.getElementById('fwBtn');
 let aiming = false, aimDrag = null;
 const shots = [];
 const fwNightKey = () => new Date(now() + 9 * 3600e3 - 12 * 3600e3).toISOString().slice(0, 10);
-const fwUsed = () => load('pm_fw', '') === fwNightKey();
+// 하룻밤 다섯 발, 한 발마다 다른 불꽃. pm_fw5 = '밤날짜:쏜 수' (예전 pm_fw는 한 발 시절 것이라 쓰지 않는다)
+const MY_KINDS = [['peony', '국화'], ['ring', '고리'], ['willow', '버드나무'], ['palm', '야자수'], ['crackle', '반짝이']];
+const fwCount = () => { const [k, n] = String(load('pm_fw5', '')).split(':'); return k === fwNightKey() ? +n || 0 : 0; };
+const fwUsed = () => fwCount() >= MY_KINDS.length;
 function fwTick(night) {
   const can = joined && night && !RAINY() && !fwUsed();
   if (!can && aiming) { aiming = false; aimDrag = null; }
   fwBtn.classList.toggle('on', can);
-  fwBtn.textContent = aiming ? '그만두기' : '불꽃 한 발';
+  fwBtn.textContent = aiming ? '그만두기' : `불꽃 ${MY_KINDS.length - fwCount()}발`;
 }
 fwBtn.addEventListener('click', () => {
+  if (!aiming && (fwUsed() || !fwBtn.classList.contains('on'))) return;
   aiming = !aiming; aimDrag = null; wake();
-  if (aiming) toast('아래로 끌어당겼다 놓으면 날아가요 · 오늘 밤 딱 한 발');
+  if (aiming) { const n = fwCount(); toast(`아래로 끌어당겼다 놓으면 날아가요 · ${n + 1}번째는 ${MY_KINDS[n][1]} 불꽃`); }
 });
 function shotPlan(sx, sy, ax, ay) {           // ax, ay: 당긴 반대 방향(U 단위)
   let L = Math.hypot(ax, ay);
@@ -2691,10 +2696,10 @@ function shotPlan(sx, sy, ax, ay) {           // ax, ay: 당긴 반대 방향(U 
   return { sx, sy, vx, vy, g, T: -vy / g, h };
 }
 function launchFrom(a) { const s = sOf(a.vd); return [xOf(a.vx, a.vd) + 10 * s, yOf(a.vd) - 52 * s]; }
-function addShot(a, ax, ay, color, mine) {
+function addShot(a, ax, ay, color, mine, kind) {
   const [sx, sy] = launchFrom(a), p = shotPlan(sx, sy, ax, ay);
   if (!p) return false;
-  shots.push(Object.assign(p, { t0: performance.now(), c: PARASOLS[color % PARASOLS.length], mine, seed: Math.random() * 6, n: 90 }));
+  shots.push(Object.assign(p, { t0: performance.now(), c: PARASOLS[color % PARASOLS.length], mine, seed: Math.random() * 6, n: 90, kind: kind || 'peony' }));
   boom(0.25, 1600, 0.35);                      // 퓽
   setTimeout(() => boom(0.9 * (0.6 + 0.4 * p.h), 380, 1.4), p.T * 1000);   // 펑
   return true;
@@ -2737,6 +2742,11 @@ function drawShots(pn) {
       }
       continue;
     }
+    if (s.kind !== 'peony') {                   // 국화 말고는 도시 불꽃과 같은 모양으로 터진다
+      const cx = s.sx + s.vx * s.T, cy = s.sy + s.vy * s.T + 0.5 * s.g * s.T * s.T;
+      rockets.push({ kind: s.kind, x: cx, yb: cy, t0: pn - 1000, launched: 1, popped: 1, mine: s.mine, c: hexRgb(s.c), c2: FW_COLORS[Math.floor(Math.random() * FW_COLORS.length)], n: 60, sp: (80 + 80 * s.h) * U, seed: s.seed });
+      shots.splice(i, 1); continue;
+    }
     const b = e - s.T; if (b > 3.4) { shots.splice(i, 1); continue; }
     const cx = s.sx + s.vx * s.T, cy = s.sy + s.vy * s.T + 0.5 * s.g * s.T * s.T, sp = (80 + 80 * s.h) * U, a = clamp(1 - b / 3, 0, 1);
     if (b < 0.2) { const gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, sp * 1.4); gr.addColorStop(0, `rgba(255,240,220,${0.5 * (1 - b / 0.2)})`); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gr; ctx.fillRect(cx - sp * 1.4, cy - sp * 1.4, sp * 2.8, sp * 2.8); }
@@ -2765,14 +2775,16 @@ function shotRelease(e) {
   const ax = -(e.clientX - aimDrag.x0) / U, ay = -(e.clientY - aimDrag.y0) / U;
   aimDrag = null;
   if (ay > -8 || Math.hypot(ax, ay) < 25) { toast('조금 더 아래로 끌어당겨요'); return; }
-  if (!addShot(me, ax, ay, me.color, true)) return;
-  aiming = false; save('pm_fw', fwNightKey());
-  if (ws && online) ws.send(JSON.stringify({ t: 'pf', x: Math.round(me.x), d: +me.d.toFixed(3), ax: +ax.toFixed(1), ay: +ay.toFixed(1) }));
+  const n = fwCount(); if (n >= MY_KINDS.length) { aiming = false; return; }
+  if (!addShot(me, ax, ay, me.color, true, MY_KINDS[n][0])) return;
+  aiming = false; save('pm_fw5', fwNightKey() + ':' + (n + 1));
+  if (n + 1 < MY_KINDS.length) setTimeout(() => toast(`${MY_KINDS[n][1]} 불꽃 · 오늘 밤 ${MY_KINDS.length - n - 1}발 남았어요`), 2600);
+  if (ws && online) ws.send(JSON.stringify({ t: 'pf', x: Math.round(me.x), d: +me.d.toFixed(3), ax: +ax.toFixed(1), ay: +ay.toFixed(1), k: n }));
   setTimeout(() => addItem('myfire', dex.myfire ? '불꽃이 터졌어요' : '불꽃이 터졌어요 · 도감에 담았어요'), 1800);
 }
 cv.addEventListener('pointerup', shotRelease);
 cv.addEventListener('pointercancel', () => { aimDrag = null; });
-function onPeerShot(m) { const p = peers.get(m.id); if (p) addShot(p, m.ax, m.ay, p.color, false); }
+function onPeerShot(m) { const p = peers.get(m.id); if (p) addShot(p, m.ax, m.ay, p.color, false, (MY_KINDS[m.k | 0] || MY_KINDS[0])[0]); }
 
 const hourOf = ms => { const k = kst(ms); return k.h + k.m / 60 + k.s / 3600; };
 /* ───────── 더 오래 가만히: 숭어가 뛴다 ─────────
@@ -5232,7 +5244,7 @@ const sw = document.getElementById('swatches'), nick = document.getElementById('
    pm_clue     대반동 숨은 이야기 단서 수   pm_back  수첩 뒷면 열쇠 찾은 것(예: '0,1')        pm_mybottles 내가 띄운 병 [번호, 읽힌 수, 열쇠, 본 답장 수, 글]
    pm_name / pm_color / pm_gender / pm_seat / pm_neck / pm_hat…   내 모습 (pm_hat: 빨간 털모자 쓰는 중 '1')
    pm_vol      전체 소리 크기(0~1, 파도+효과음)   (pm_volwave: 예전 파도 소리 크기, 이제 안 씀)
-   그 밖: pm_week, pm_walker, pm_storm, pm_shells, pm_rit, pm_photos, pm_oldday, pm_map, pm_glass, pm_fw, pm_constel, pm_cardhung, pm_inst, pm_neckmade, pm_test */
+   그 밖: pm_week, pm_walker, pm_storm, pm_shells, pm_rit, pm_photos, pm_oldday, pm_map, pm_glass, pm_fw(한 발 시절, 안 씀), pm_fw5, pm_constel, pm_cardhung, pm_inst, pm_neckmade, pm_test */
 function load(k, f) { try { const v = localStorage.getItem(k); return v === null ? f : v; } catch (e) { return f; } }
 function save(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 me.color = clamp(parseInt(load('pm_color', Math.floor(Math.random() * PARASOLS.length)), 10) || 0, 0, PARASOLS.length - 1);
