@@ -2683,7 +2683,7 @@ function fwTick(night) {
 fwBtn.addEventListener('click', () => {
   if (!aiming && (fwUsed() || !fwBtn.classList.contains('on'))) return;
   aiming = !aiming; aimDrag = null; wake();
-  if (aiming) toast(`아래로 끌어당겼다 놓으면 남은 ${MY_KINDS.length - fwCount()}발이 이어서 올라가요`);
+  if (aiming) toast(`아래로 끌어당겼다 놓으면 날아가요 · 오늘 밤 ${MY_KINDS.length - fwCount()}발, 연달아 당겨도 돼요`);
 });
 function shotPlan(sx, sy, ax, ay) {           // ax, ay: 당긴 반대 방향(U 단위)
   let L = Math.hypot(ax, ay);
@@ -2776,15 +2776,11 @@ function shotRelease(e) {
   aimDrag = null;
   if (ay > -8 || Math.hypot(ax, ay) < 25) { toast('조금 더 아래로 끌어당겨요'); return; }
   const n = fwCount(); if (n >= MY_KINDS.length) { aiming = false; return; }
-  if (!shotPlan(...launchFrom(me), ax, ay)) return;
-  aiming = false; save('pm_fw5', fwNightKey() + ':' + MY_KINDS.length);
-  for (let i = n; i < MY_KINDS.length; i++) {          // 한 번 당기면 남은 불꽃이 차례로 이어서 올라간다 (조금씩 다른 방향으로)
-    const j = i - n, bx = ax + (j % 2 ? 1 : -1) * Math.ceil(j / 2) * 14, by = ay * (1 - 0.04 * (j % 3));
-    setTimeout(() => {
-      addShot(me, bx, by, me.color, true, MY_KINDS[i][0]);
-      if (ws && online) ws.send(JSON.stringify({ t: 'pf', x: Math.round(me.x), d: +me.d.toFixed(3), ax: +bx.toFixed(1), ay: +by.toFixed(1), k: i }));
-    }, j * 450);
-  }
+  if (!addShot(me, ax, ay, me.color, true, MY_KINDS[n][0])) return;
+  save('pm_fw5', fwNightKey() + ':' + (n + 1));
+  aiming = n + 1 < MY_KINDS.length;                    // 남은 불꽃이 있으면 단추를 다시 누르지 않고 바로 또 당길 수 있다
+  if (aiming) toast(`${MY_KINDS[n][1]} 불꽃 · 바로 또 당겨요, ${MY_KINDS.length - n - 1}발 남았어요`);
+  if (ws && online) ws.send(JSON.stringify({ t: 'pf', x: Math.round(me.x), d: +me.d.toFixed(3), ax: +ax.toFixed(1), ay: +ay.toFixed(1), k: n }));
   setTimeout(() => addItem('myfire', dex.myfire ? '불꽃이 터졌어요' : '불꽃이 터졌어요 · 도감에 담았어요'), 1800);
 }
 cv.addEventListener('pointerup', shotRelease);
