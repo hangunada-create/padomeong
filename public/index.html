@@ -4029,7 +4029,7 @@ function onMoved(m) { peers.clear(); for (const a of m.p || []) addPeer(a); myRo
 // ---------- 고하도 장면 ----------
 const STONE = { x: GX, d: 0.52 }, GBOAT = { x: GX - 760, d: 0.97 };
 // 목화밭 오른쪽으로 이충무공 유적 가는 숲길, 그 끝에서 안개를 지나면 1597년 겨울의 수군 진영(상상 장면)
-const FOREST0 = GX + 430, FEND = GX + 1250, PL = GX + 1580, PR = GX + 2320, PAST0 = PL - 320, GXMAX = PR;
+const FOREST0 = GX + 230, FEND = GX + 1250, PL = GX + 1580, PR = GX + 2320, PAST0 = PL - 320, GXMAX = PR;
 // 숲길은 구불구불: 깊이가 x에 따라 오르내린다. 길 밖은 나무로 꽉 찬다
 const pathD = x => 0.8 + 0.11 * Math.sin((x - FOREST0) / 150) * clamp((x - FOREST0) / 120, 0, 1);
 const inPast = () => me.x > (FEND + PL) / 2;
@@ -4166,25 +4166,13 @@ function drawPine(x, y, s, nf, seed) {          // 소나무: 휜 줄기에 층�
     ctx.beginPath(); ctx.ellipse(xx, yy, rw, rw * 0.32, (hash(seed * 5 + k) - 0.5) * 0.3, 0, 6.3); ctx.fill();
   }
 }
-function drawForestEdge(nf) {                      // 멀리서도 보이는 숲: 목화밭 오른쪽 끝, 지평선 위로 솟은 솔숲 능선
-  if (inPast()) return;
-  const hy = horizonY(), sx = W / 2 + (FOREST0 - camX) / 1020 * 0.22 * W;   // 먼 풍경이라 천천히: 선착장에서도 화면 오른쪽에 보인다
-  if (sx > W + 20) return;
-  const c = nf > 0.5 ? [20, 32, 26] : [40, 74, 50], c2 = nf > 0.5 ? [26, 40, 32] : [54, 92, 62];
-  for (const [col, hgt, off] of [[c, 40, 0], [c2, 28, 9]]) {
-    ctx.fillStyle = `rgb(${col.join(',')})`; ctx.beginPath(); ctx.moveTo(sx, hy + 4 * U);
-    for (let x = sx; x <= W + 12; x += 7 * U) { const k = clamp((x - sx) / (60 * U), 0, 1), h = hgt * U * k * (0.65 + 0.35 * Math.abs(Math.sin((x - camX * 0.1) / (9 * U) + off))); ctx.lineTo(x, hy - h + off * U * 0.4); }
-    ctx.lineTo(W + 12, hy + 4 * U); ctx.closePath(); ctx.fill();
-  }
-}
 function drawForest(pn, t, nf) {                  // 숲 바닥과 구불구불한 흙길, 길 뒤쪽(먼) 나무들
   if (inPast()) return;
-  const xs = xOf(FOREST0 - 60, 0.8); if (xs > W + 40) return;
-  const xe = xOf(FEND + 560, 0.8); if (xe < -40) return;
-  const x0 = Math.max(-10, xs), x1 = Math.min(W + 10, xe), gy = horizonY();
-  const fl = ctx.createLinearGradient(x0, 0, x0 + 90 * U, 0), fc = nf > 0.5 ? '26,36,28' : '62,92,58';
-  fl.addColorStop(0, `rgba(${fc},0)`); fl.addColorStop(1, `rgba(${fc},0.95)`);
-  ctx.fillStyle = fl; ctx.fillRect(x0, gy, x1 - x0, H - gy);
+  // 숲 바닥: 목화밭이 끝나는 선(먼 줄은 화면 안쪽, 앞줄은 바깥)을 따라 비스듬히. 멀리서도 먼 줄 나무가 보인다
+  const fc = nf > 0.5 ? 'rgb(26,36,28)' : 'rgb(62,92,58)', dA = -0.55, dB = 1.05;
+  const ax = xOf(FOREST0 - 30, dA), bx = xOf(FOREST0 - 30, dB);
+  if (Math.min(ax, bx) > W + 40) return;
+  ctx.fillStyle = fc; ctx.beginPath(); ctx.moveTo(ax, horizonY()); ctx.lineTo(W + 10, horizonY()); ctx.lineTo(W + 10, H + 10); ctx.lineTo(bx, H + 10); ctx.closePath(); ctx.fill();
   // 흙길: 위·아래 가장자리를 x를 따라 이어 그린다
   const pts = []; for (let wx = Math.max(FOREST0 - 60, camX - 1200); wx <= Math.min(FEND + 40, camX + 1200); wx += 12) pts.push(wx);
   if (pts.length > 1) {
@@ -4349,7 +4337,6 @@ function frameGohado(pn, dt, t) {
   const pal = weatherPal(palette(hourNow())), nf = nightF(pal), night = nf > 0.5;
   drawSky(pal, t, hourNow()); drawMeteors(pn, t, pal); drawConstel(pn, pal);
   drawGohadoBack(t, nf);
-  drawForestEdge(nf);
   drawForest(pn, t, nf);
   drawPastSea(pn, nf);
   if (!inPast()) drawCotton(pn, t, nf);
