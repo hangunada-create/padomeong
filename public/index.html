@@ -4205,8 +4205,8 @@ function drawMarker(wx, txt, pn, nf, fog) {         // 숲길 끝(안개가 피�
   ctx.fillText(txt, x, y - 71 * s);
   const a = 0.5 + 0.5 * Math.sin(pn / 400); ctx.fillStyle = `rgba(255,255,255,${0.85 * a})`; ctx.beginPath(); ctx.arc(x + 62 * s, y - 80 * s, 2.6 * s, 0, 6.3); ctx.fill();
 }
-function drawPanokseon(x, y, s, pn, nf, k, sails) {   // 판옥선: 넓은 판옥(갑판 위 집)과 여장, 돛 두 개, 양옆의 노
-  ctx.save(); ctx.globalAlpha = k; ctx.translate(x, y + Math.sin(pn / 1100 + x) * 1.2 * s);
+function drawPanokseon(x, y, s, pn, nf, k, sails, ph = 0) {   // 판옥선: 넓은 판옥(갑판 위 집)과 여장, 돛 두 개, 양옆의 노
+  ctx.save(); ctx.globalAlpha = k; ctx.translate(x, y + Math.sin(pn / 1100 + ph) * 1.2 * s);   // 흔들림 박자는 배마다 고정(화면 위치를 쓰면 걸을 때 배가 떨린다)
   const hull = nf > 0.5 ? '#2b221b' : '#5b4330', deck = nf > 0.5 ? '#3a2f25' : '#7d5f42', wall = nf > 0.5 ? '#4a3e32' : '#a5865f';
   ctx.fillStyle = 'rgba(20,30,40,.25)'; ctx.beginPath(); ctx.ellipse(0, 4 * s, 70 * s, 5 * s, 0, 0, 6.3); ctx.fill();
   ctx.strokeStyle = hull; ctx.lineWidth = 1.2 * s;
@@ -4240,7 +4240,7 @@ function drawPastSea(pn, nf) {                     // 진영 앞 바다(영산�
   ctx.restore();
   // 떠 있는 판옥선 두 척
   for (const [wx, d, sl] of [[GX + 1880, -0.25, true], [GX + 2150, -0.05, true], [GX + 2020, -0.4, false]]) {
-    const x = xOf(wx, d); if (x < -300 || x > W + 300) continue; drawPanokseon(x, yOf(d), sOf(d) * 2.2, pn, nf, pastK, sl);
+    const x = xOf(wx, d); if (x < -300 || x > W + 300) continue; drawPanokseon(x, yOf(d), sOf(d) * 2.2, pn, nf, pastK, sl, wx * 0.01);
   }
 }
 function drawSoldier(x, y, s, nf, act, pn, ph) {    // 일하는 수군: 머리띠, 짧은 옷. act: saw | carry | stand
