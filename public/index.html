@@ -4029,18 +4029,31 @@ function onMoved(m) { peers.clear(); for (const a of m.p || []) addPeer(a); myRo
 // ---------- 고하도 장면 ----------
 const STONE = { x: GX, d: 0.52 }, GBOAT = { x: GX - 760, d: 0.97 };
 // 목화밭 오른쪽으로 이충무공 유적 가는 숲길, 그 끝에서 안개를 지나면 1597년 겨울의 수군 진영(상상 장면)
-const FOREST0 = GX + 560, PAST0 = GX + 1300, PAST1 = GX + 1520, GXMAX = GX + 2300;
+const FOREST0 = GX + 430, FEND = GX + 1250, PL = GX + 1580, PR = GX + 2320, PAST0 = PL - 320, GXMAX = PR;
+// 숲길은 구불구불: 깊이가 x에 따라 오르내린다. 길 밖은 나무로 꽉 찬다
+const pathD = x => 0.8 + 0.11 * Math.sin((x - FOREST0) / 150) * clamp((x - FOREST0) / 120, 0, 1);
+const inPast = () => me.x > (FEND + PL) / 2;
+const TREES = (() => { const a = []; let i = 0;
+  for (let x = FOREST0 - 20; x <= FEND + 520; x += 30) for (let d = -0.35; d <= 1.06; d += 0.09) {
+    i++; const tx = x + (hash(i * 1.7) - 0.5) * 26, td = d + (hash(i * 3.1) - 0.5) * 0.06, pd = pathD(Math.min(tx, FEND));
+    if (tx < FEND + 30 && Math.abs(td - pd) < 0.1 && td > 0.5) continue;  // 길은 비워 둔다 (숲길 끝 너머는 빽빽한 숲)
+    if (Math.abs(tx - FEND) < 90 && td > pd - 0.18) continue;   // 숲길 끝 표지 둘레와 그 앞은 비워서 보이게
+    if (Math.abs(tx - FEND) < 220 && td > pd + 0.05) continue;
+    if (td > pd + 0.1 && hash(i * 5.3) < 0.85) continue;                  // 길 앞쪽 나무는 듬성듬성 (걷는 사람이 보이게)
+    a.push({ x: tx, d: td, seed: i * 0.37 });
+  }
+  return a.sort((p, q) => p.d - q.d); })();
 const PASTO = { gen: { x: GX + 1960, d: 0.56 }, ship: { x: GX + 1720, d: 0.36 }, rice: { x: GX + 2180, d: 0.55 }, isl: { x: GX + 1600, d: 0.44 } };
 const pastSheet = document.getElementById('pastSheet'), PS = 1.7;   // 옛 진영의 사람·물건은 조금 크게
 document.getElementById('pastClose').addEventListener('click', () => pastSheet.classList.remove('on'));
-let pastK = 0, forestTold = false, pastTold = false;
+let pastK = 0, forestTold = false, pastTold = false, endWant = false;
 function openPast(k) {
   pastSheet.classList.add('on'); wake();
   let el = null; for (const sec of pastSheet.querySelectorAll('.sec')) { sec.classList.toggle('hl', sec.dataset.k === k); if (sec.dataset.k === k) el = sec; }
   pastSheet.scrollTop = el && k !== 'gen' ? el.offsetTop - 60 : 0;
 }
 function hitPast(cx, cy) {
-  if (pastK < 0.5) return null;
+  if (!inPast() || pastK < 0.5) return null;
   for (const k in PASTO) {
     const o = PASTO[k], s = sOf(o.d) * PS, x = xOf(o.x, o.d), y = yOf(o.d), w = k === 'ship' ? 90 * s : 30 * s, h = k === 'gen' ? 70 * s : k === 'ship' ? 70 * s : 30 * s;
     if (Math.abs(cx - x) < w && cy > y - h && cy < y + 10 * s) return k;
@@ -4051,9 +4064,25 @@ function stoneRect() { const s = sOf(STONE.d), x = xOf(STONE.x, STONE.d), y = yO
 function hitStone(cx, cy) { const r = stoneRect(); return Math.abs(cx - r.x) < r.w * 1.8 && cy > r.y - r.h - 12 * r.s && cy < r.y + 8 * r.s; }
 function hitGBoat(cx, cy) { const s = sOf(GBOAT.d); return Math.abs(cx - xOf(GBOAT.x, GBOAT.d)) < 55 * s && Math.abs(cy - yOf(GBOAT.d)) < 30 * s; }
 function openStone() { stoneSheet.classList.add('on'); stoneSheet.scrollTop = 0; stoneSeen = true; wake(); }
+function hitMarker(cx, cy, wx) { const d = pathD(wx), s = sOf(d), x = xOf(wx, d), y = yOf(d); return Math.abs(cx - x) < 62 * s && cy > y - 95 * s && cy < y + 12 * s; }
+function goPast(to) {                               // 숲길 끝에서 안개 속으로 (또는 돌아오기)
+  if (fadeEl.classList.contains('on')) return;
+  if (me.sit) setSit(false);
+  fadeEl.textContent = to ? '안개 속으로… 1597년 겨울' : '숲길로 돌아가는 중…'; fadeEl.classList.add('on');
+  setTimeout(() => {
+    if (to) { me.x = PL + 150; me.d = 0.8; } else { me.x = FEND - 70; me.d = pathD(FEND - 70); }
+    me.tx = me.td = null; me.vx = me.x; me.vd = me.d; camX = me.x; pastK = to ? 1 : 0;
+    setTimeout(() => { fadeEl.classList.remove('on'); if (to && !pastTold) { pastTold = true; toast('1597년 겨울, 보화도 · 사람과 배를 눌러 보세요'); } }, 1400);
+  }, 900);
+}
 function gohadoTap(e) {
   const pk = hitPast(e.clientX, e.clientY);
   if (pk) { openPast(pk); return; }
+  if (!inPast() && hitMarker(e.clientX, e.clientY, FEND)) {
+    if (Math.abs(me.x - FEND) > 220) { if (me.sit) setSit(false); me.tx = FEND - 40; me.td = pathD(FEND - 40); endWant = true; return; }
+    goPast(true); return;
+  }
+  if (inPast() && hitMarker(e.clientX, e.clientY, PL + 40)) { goPast(false); return; }
   if (hitStone(e.clientX, e.clientY)) {
     if (Math.abs(me.x - STONE.x) > 300 || Math.abs(me.d - STONE.d) > 0.3) { if (me.sit) setSit(false); me.tx = STONE.x - 90; me.td = 0.66; stoneWant = true; return; }
     openStone(); return;
@@ -4064,7 +4093,8 @@ function gohadoTap(e) {
   resetStill();
   if (me.sit) return;
   const wx = camX + (e.clientX - W / 2) / sOf(me.d), d = (e.clientY / H - 0.56) / 0.40;
-  me.tx = clamp(wx, GX - 740, GXMAX); me.td = clamp(d, 0.58, 0.98);
+  if (inPast()) { me.tx = clamp(wx, PL + 60, PR); me.td = clamp(d, 0.62, 0.98); return; }
+  me.tx = clamp(wx, GX - 740, FEND - 20); me.td = me.tx > FOREST0 - 40 ? pathD(me.tx) : clamp(d, 0.58, 0.98);
 }
 function drawCotton(pn, t, nf) {
   const wind = 0.5 + Math.min(1.5, (WXF.wind || 3) / 6);
@@ -4136,38 +4166,45 @@ function drawPine(x, y, s, nf, seed) {          // 소나무: 휜 줄기에 층�
     ctx.beginPath(); ctx.ellipse(xx, yy, rw, rw * 0.32, (hash(seed * 5 + k) - 0.5) * 0.3, 0, 6.3); ctx.fill();
   }
 }
-function drawForest(pn, t, nf) {
-  const k0 = xOf(FOREST0 - 80, 0.6); if (k0 > W + 40) return;
-  // 숲 바닥: 목화밭이 끝나는 자리부터 어두운 풀빛, 가운데로 흙길
-  const x0 = Math.max(-10, k0), gy = horizonY(), xe = Math.min(W + 10, xOf(PAST0 + 260, 0.6));
-  if (xe <= x0) return;
-  const fl = ctx.createLinearGradient(x0, 0, x0 + 160 * U, 0);
-  const fc = nf > 0.5 ? '30,40,32' : '84,110,70'; fl.addColorStop(0, `rgba(${fc},0)`); fl.addColorStop(1, `rgba(${fc},0.85)`);
-  ctx.fillStyle = fl; ctx.fillRect(x0, gy, xe - x0, H - gy);
-  const pyA = yOf(0.66), pyB = yOf(0.97);
-  ctx.fillStyle = nf > 0.5 ? 'rgba(70,58,44,.8)' : 'rgba(176,146,104,.85)';
-  ctx.beginPath(); ctx.moveTo(x0 + 60 * U, pyA); ctx.lineTo(W + 10, pyA - 4 * U); ctx.lineTo(W + 10, pyB + 6 * U); ctx.lineTo(x0 + 20 * U, pyB); ctx.closePath(); ctx.fill();   // 흙길은 옛 진영까지 이어진다
-  if (nf < 0.5) {                                       // 나뭇잎 사이로 떨어지는 볕
-    ctx.fillStyle = 'rgba(255,240,190,.18)';
-    for (let i = 0; i < 14; i++) { const wx = FOREST0 + 60 + i * 61, sx = xOf(wx, 0.8), sy = yOf(0.72 + 0.2 * hash(i * 4.7)); if (sx < x0 || sx > W) continue; const r = (6 + 6 * Math.sin(pn / 1700 + i)) * sOf(0.8); ctx.beginPath(); ctx.ellipse(sx, sy, r * 2, r * 0.6, 0, 0, 6.3); ctx.fill(); }
+function drawForest(pn, t, nf) {                  // 숲 바닥과 구불구불한 흙길, 길 뒤쪽(먼) 나무들
+  if (inPast()) return;
+  const xs = xOf(FOREST0 - 60, 0.8); if (xs > W + 40) return;
+  const xe = xOf(FEND + 560, 0.8); if (xe < -40) return;
+  const x0 = Math.max(-10, xs), x1 = Math.min(W + 10, xe), gy = horizonY();
+  const fl = ctx.createLinearGradient(x0, 0, x0 + 90 * U, 0), fc = nf > 0.5 ? '26,36,28' : '62,92,58';
+  fl.addColorStop(0, `rgba(${fc},0)`); fl.addColorStop(1, `rgba(${fc},0.95)`);
+  ctx.fillStyle = fl; ctx.fillRect(x0, gy, x1 - x0, H - gy);
+  // 흙길: 위·아래 가장자리를 x를 따라 이어 그린다
+  const pts = []; for (let wx = Math.max(FOREST0 - 60, camX - 1200); wx <= Math.min(FEND + 40, camX + 1200); wx += 12) pts.push(wx);
+  if (pts.length > 1) {
+    ctx.fillStyle = nf > 0.5 ? 'rgba(70,58,44,.9)' : 'rgba(178,148,104,.95)'; ctx.beginPath();
+    pts.forEach((wx, i) => { const d = pathD(wx) - 0.055, X = xOf(wx, d), Y = yOf(d); i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); });
+    for (let i = pts.length - 1; i >= 0; i--) { const d = pathD(pts[i]) + 0.055; ctx.lineTo(xOf(pts[i], d), yOf(d)); }
+    ctx.closePath(); ctx.fill();
+    if (nf < 0.5) { ctx.fillStyle = 'rgba(255,240,190,.2)';                     // 길 위에 떨어지는 볕
+      for (let i = 0; i < pts.length; i += 6) { const wx = pts[i], d = pathD(wx) + (hash(wx) - 0.5) * 0.06, r = (5 + 5 * Math.sin(pn / 1700 + wx)) * sOf(d); ctx.beginPath(); ctx.ellipse(xOf(wx, d), yOf(d), r * 2, r * 0.6, 0, 0, 6.3); ctx.fill(); } }
   }
-  // 소나무 숲: 먼 줄부터
-  for (const d of [-0.2, 0.05, 0.3, 0.5]) {
-    const s = sOf(d), y = yOf(d);
-    for (let i = 0; i < 22; i++) {
-      const wx = FOREST0 - 20 + i * 48 + hash(i * 7.1 + d * 13) * 30; if (wx > PAST0 + 180) break;
-      const x = xOf(wx, d); if (x < -80 || x > W + 80) continue;
-      drawPine(x, y, s, nf, i * 3.7 + d * 11);
-    }
-  }
-  // 이정표
-  const ss = sOf(0.6), sx = xOf(FOREST0 - 30, 0.6), sy = yOf(0.6);
+  for (const tr of TREES) { if (tr.d >= 0.56) break; drawTree(tr, nf); }
+  // 숲 어귀 이정표
+  const ss = sOf(0.62), sx = xOf(FOREST0 - 50, 0.62), sy = yOf(0.62);
   if (sx > -80 && sx < W + 80) {
     ctx.fillStyle = nf > 0.5 ? '#3b2e22' : '#7a5a3a'; ctx.fillRect(sx - 2 * ss, sy - 46 * ss, 4 * ss, 46 * ss);
     ctx.fillStyle = nf > 0.5 ? '#54412f' : '#b48b5c'; ctx.beginPath(); ctx.moveTo(sx - 30 * ss, sy - 50 * ss); ctx.lineTo(sx + 30 * ss, sy - 50 * ss); ctx.lineTo(sx + 38 * ss, sy - 42 * ss); ctx.lineTo(sx + 30 * ss, sy - 34 * ss); ctx.lineTo(sx - 30 * ss, sy - 34 * ss); ctx.closePath(); ctx.fill();
     ctx.fillStyle = nf > 0.5 ? '#d8cbb4' : '#3a2a1a'; ctx.font = `700 ${Math.max(9, Math.round(9 * ss))}px system-ui, "Apple SD Gothic Neo", sans-serif`; ctx.textAlign = 'center';
-    ctx.fillText('이충무공 유적 →', sx + 2 * ss, sy - 39 * ss);
+    ctx.fillText('이충무공 유적 숲길 →', sx + 2 * ss, sy - 39 * ss);
   }
+}
+function drawTree(tr, nf) { const s = sOf(tr.d), x = xOf(tr.x, tr.d); if (x < -90 * s || x > W + 90 * s) return; drawPine(x, yOf(tr.d), s, nf, tr.seed); }
+function drawMarker(wx, txt, pn, nf, fog) {         // 숲길 끝(안개가 피어오르는 곳) / 옛 진영의 돌아가는 길
+  const d = pathD(wx), s = sOf(d), x = xOf(wx, d), y = yOf(d); if (x < -120 || x > W + 120) return;
+  if (fog) { const g = ctx.createRadialGradient(x + 20 * s, y - 40 * s, 0, x + 20 * s, y - 40 * s, 120 * s); const a = 0.55 + 0.15 * Math.sin(pn / 900);
+    g.addColorStop(0, `rgba(245,242,232,${a})`); g.addColorStop(1, 'rgba(245,242,232,0)'); ctx.fillStyle = g; ctx.fillRect(x - 120 * s, y - 160 * s, 280 * s, 200 * s); }
+  ctx.fillStyle = nf > 0.5 ? '#3b2e22' : '#7a5a3a'; ctx.fillRect(x - 2.5 * s, y - 70 * s, 5 * s, 70 * s);
+  ctx.fillStyle = nf > 0.5 ? '#54412f' : '#d8bb8a'; ctx.fillRect(x - 58 * s, y - 86 * s, 116 * s, 22 * s);
+  ctx.strokeStyle = nf > 0.5 ? '#2a2018' : '#6a4a2a'; ctx.lineWidth = 1.2 * s; ctx.strokeRect(x - 58 * s, y - 86 * s, 116 * s, 22 * s);
+  ctx.fillStyle = nf > 0.5 ? '#efe4cf' : '#3a2a1a'; ctx.font = `700 ${Math.max(10, Math.round(10 * s))}px system-ui, "Apple SD Gothic Neo", sans-serif`; ctx.textAlign = 'center';
+  ctx.fillText(txt, x, y - 71 * s);
+  const a = 0.5 + 0.5 * Math.sin(pn / 400); ctx.fillStyle = `rgba(255,255,255,${0.85 * a})`; ctx.beginPath(); ctx.arc(x + 62 * s, y - 80 * s, 2.6 * s, 0, 6.3); ctx.fill();
 }
 function drawPanokseon(x, y, s, pn, nf, k, sails) {   // 판옥선: 넓은 판옥(갑판 위 집)과 여장, 돛 두 개, 양옆의 노
   ctx.save(); ctx.globalAlpha = k; ctx.translate(x, y + Math.sin(pn / 1100 + x) * 1.2 * s);
@@ -4193,7 +4230,7 @@ function drawPanokseon(x, y, s, pn, nf, k, sails) {   // 판옥선: 넓은 판�
 }
 function drawPastSea(pn, nf) {                     // 진영 앞 바다(영산강 어귀): 안개가 걷히며 드러난다
   if (pastK <= 0) return;
-  const hy = horizonY(), x0 = Math.max(-10, xOf(PAST0 + 60, 0.3)), y1 = yOf(0.26);
+  const hy = horizonY(), x0 = -200 * U, y1 = yOf(0.26);   // 옛 진영은 따로 떨어진 장면: 화면 가득 바다와 모래톱
   ctx.save(); ctx.globalAlpha = pastK;
   const g = ctx.createLinearGradient(0, hy, 0, y1); g.addColorStop(0, nf > 0.5 ? '#1a2633' : '#7d97a0'); g.addColorStop(1, nf > 0.5 ? '#223040' : '#9fb3b0');
   const sd = ctx.createLinearGradient(0, y1, 0, H); sd.addColorStop(0, nf > 0.5 ? '#3d382e' : '#cdbb92'); sd.addColorStop(1, nf > 0.5 ? '#4a4336' : '#bda97e');   // 진영 앞 모래톱
@@ -4287,12 +4324,15 @@ function drawPastVeil(pn) {                         // 과거로 들어가는 �
 }
 function frameGohado(pn, dt, t) {
   stepMe(dt * 0.65);                 // 목화밭 길은 천천히 걷는다
-  me.x = clamp(me.x, GX - 740, GXMAX); me.d = clamp(me.d, 0.56, 0.99);
+  if (inPast()) { me.x = clamp(me.x, PL + 60, PR); me.d = clamp(me.d, 0.6, 0.99); }
+  else { me.x = clamp(me.x, GX - 740, FEND - 20); me.d = clamp(me.d, 0.56, 0.99);
+    if (me.x > FOREST0 - 40) me.d = clamp(me.d, pathD(me.x) - 0.045, pathD(me.x) + 0.045); }   // 숲에서는 길을 따라서만
   stepPeers(dt);
-  camX += (clamp(me.vx, GX - 590, GXMAX - 260) - camX) * (1 - Math.pow(0.02, dt));
-  pastK = clamp((camX - PAST0) / (PAST1 - PAST0), 0, 1);
-  if (joined && !forestTold && me.x > FOREST0 - 60) { forestTold = true; toast('오른쪽은 이충무공 유적으로 가는 숲길이에요'); }
-  if (joined && !pastTold && pastK > 0.7) { pastTold = true; toast('안개 너머 · 1597년 겨울, 보화도'); }
+  const cmin = inPast() ? PL + 240 : GX - 590, cmax = inPast() ? PR - 240 : FEND - 220;
+  camX += (clamp(me.vx, cmin, cmax) - camX) * (1 - Math.pow(0.02, dt));
+  pastK = inPast() ? 1 : 0;
+  if (joined && !forestTold && me.x > FOREST0 - 60) { forestTold = true; toast('구불구불한 숲길이에요 · 끝까지 가 보세요'); }
+  if (endWant && me.tx == null) { endWant = false; goPast(true); }
   { const cl = document.getElementById('calmLine'), want = pastK > 0.6 ? '1597년 겨울 · 이순신 장군이 머문 108일' : null;
     if (want && cl.textContent !== want) { cl.dataset.prev = cl.textContent; cl.textContent = want; } else if (!want && cl.dataset.prev && cl.textContent.startsWith('1597')) { cl.textContent = cl.dataset.prev; delete cl.dataset.prev; } }
   const pal = weatherPal(palette(hourNow())), nf = nightF(pal), night = nf > 0.5;
@@ -4300,12 +4340,16 @@ function frameGohado(pn, dt, t) {
   drawGohadoBack(t, nf);
   drawForest(pn, t, nf);
   drawPastSea(pn, nf);
-  drawCotton(pn, t, nf);
+  if (!inPast()) drawCotton(pn, t, nf);
   drawPastCamp(pn, nf);
+  if (inPast()) drawMarker(PL + 40, '← 숲길로 돌아가기', pn, nf, false);
   const all = [...peers.values()]; if (joined) all.push(me);
   all.push({ stone: true, vd: STONE.d }, { gboat: true, vd: GBOAT.d });
+  if (!inPast()) { for (const tr of TREES) if (tr.d >= 0.56) all.push({ tree: tr, vd: tr.d }); all.push({ marker: true, vd: pathD(FEND) - 0.002 }); }
   all.sort((a, b) => a.vd - b.vd);
   for (const a of all) {
+    if (a.tree) { drawTree(a.tree, nf); continue; }
+    if (a.marker) { drawMarker(FEND, '숲길 끝 · 안개 속으로', pn, nf, true); continue; }
     if (a.stone) { drawStone(pn, nf); continue; }
     if (a.gboat) { const s = sOf(GBOAT.d), x = xOf(GBOAT.x, GBOAT.d), y = yOf(GBOAT.d); drawBoat(x, y, s, pn, nf, false); continue; }
     drawPerson(a, t, false, night); drawGift(a, pn, night); drawPersonFx(a, pn);
