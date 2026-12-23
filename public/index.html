@@ -2549,7 +2549,8 @@ function hitLantern(cx, cy, pn) {
   }
   return false;
 }
-function lanternTick(t, night) { lanternBtn.classList.toggle('on', joined && fullMoonNight(t, night) && !RAINY()); }
+const lanternDone = () => load('pm_lantern', '') === fwNightKey();     // 오늘 밤 등을 띄웠으면 단추를 거둔다
+function lanternTick(t, night) { lanternBtn.classList.toggle('on', joined && fullMoonNight(t, night) && !RAINY() && !lanternDone()); }
 lanternBtn.addEventListener('click', () => { lanternNote.textContent = ''; lanternSheet.classList.add('on'); setTimeout(() => lanternText.focus(), 50); wake(); });
 document.getElementById('lanternCancel').addEventListener('click', () => { lanternSheet.classList.remove('on'); lanternText.blur(); });
 document.getElementById('lanternSend').addEventListener('click', () => {
@@ -2559,7 +2560,8 @@ document.getElementById('lanternSend').addEventListener('click', () => {
   else onLanternResult({ ok: true, l: [-Date.now(), v, now(), me.color, 1] });
 });
 function onLanternResult(m) {
-  if (!m.ok) { lanternNote.textContent = m.msg || '띄우지 못했어요'; return; }
+  if (!m.ok) { lanternNote.textContent = m.msg || '띄우지 못했어요'; if (/이미 띄웠/.test(m.msg || '')) save('pm_lantern', fwNightKey()); return; }
+  save('pm_lantern', fwNightKey());
   lanternSheet.classList.remove('on'); lanternText.value = ''; lanternText.blur();
   if (m.l) { m.l[4] = 1; addLantern(m.l, true); }
   setTimeout(() => addItem('skylantern', dex.skylantern ? '등이 수평선으로 날아가요' : '등이 수평선으로 날아가요 · 도감에 담았어요'), 1500);
@@ -5576,6 +5578,7 @@ const sw = document.getElementById('swatches'), nick = document.getElementById('
    pm_clue     대반동 숨은 이야기 단서 수   pm_back  수첩 뒷면 열쇠 찾은 것(예: '0,1')        pm_mybottles 내가 띄운 병 [번호, 읽힌 수, 열쇠, 본 답장 수, 글]
    pm_name / pm_color / pm_gender / pm_seat / pm_neck / pm_hat…   내 모습 (pm_hat: 빨간 털모자 쓰는 중 '1')
    pm_past     (잠깐 쓰던 지름길 기록, 이제 안 씀)
+   pm_lantern  마지막으로 등을 띄운 밤(날짜)
    pm_vol      전체 소리 크기(0~1, 파도+효과음)   (pm_volwave: 예전 파도 소리 크기, 이제 안 씀)
    그 밖: pm_week, pm_walker, pm_storm, pm_shells, pm_rit, pm_photos, pm_oldday, pm_map, pm_glass, pm_fw(한 발 시절, 안 씀), pm_fw5, pm_constel, pm_cardhung, pm_inst, pm_neckmade, pm_test */
 function load(k, f) { try { const v = localStorage.getItem(k); return v === null ? f : v; } catch (e) { return f; } }
