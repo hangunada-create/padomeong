@@ -4166,6 +4166,17 @@ function drawPine(x, y, s, nf, seed) {          // 소나무: 휜 줄기에 층�
     ctx.beginPath(); ctx.ellipse(xx, yy, rw, rw * 0.32, (hash(seed * 5 + k) - 0.5) * 0.3, 0, 6.3); ctx.fill();
   }
 }
+function drawForestEdge(nf) {                      // 멀리서도 보이는 숲: 목화밭 오른쪽 끝, 지평선 위로 솟은 솔숲 능선
+  if (inPast()) return;
+  const hy = horizonY(), sx = W / 2 + (FOREST0 - camX) / 1020 * 0.22 * W;   // 먼 풍경이라 천천히: 선착장에서도 화면 오른쪽에 보인다
+  if (sx > W + 20) return;
+  const c = nf > 0.5 ? [20, 32, 26] : [40, 74, 50], c2 = nf > 0.5 ? [26, 40, 32] : [54, 92, 62];
+  for (const [col, hgt, off] of [[c, 40, 0], [c2, 28, 9]]) {
+    ctx.fillStyle = `rgb(${col.join(',')})`; ctx.beginPath(); ctx.moveTo(sx, hy + 4 * U);
+    for (let x = sx; x <= W + 12; x += 7 * U) { const k = clamp((x - sx) / (60 * U), 0, 1), h = hgt * U * k * (0.65 + 0.35 * Math.abs(Math.sin((x - camX * 0.1) / (9 * U) + off))); ctx.lineTo(x, hy - h + off * U * 0.4); }
+    ctx.lineTo(W + 12, hy + 4 * U); ctx.closePath(); ctx.fill();
+  }
+}
 function drawForest(pn, t, nf) {                  // 숲 바닥과 구불구불한 흙길, 길 뒤쪽(먼) 나무들
   if (inPast()) return;
   const xs = xOf(FOREST0 - 60, 0.8); if (xs > W + 40) return;
@@ -4338,6 +4349,7 @@ function frameGohado(pn, dt, t) {
   const pal = weatherPal(palette(hourNow())), nf = nightF(pal), night = nf > 0.5;
   drawSky(pal, t, hourNow()); drawMeteors(pn, t, pal); drawConstel(pn, pal);
   drawGohadoBack(t, nf);
+  drawForestEdge(nf);
   drawForest(pn, t, nf);
   drawPastSea(pn, nf);
   if (!inPast()) drawCotton(pn, t, nf);
@@ -5052,7 +5064,7 @@ function stepMe(dt) {
   }
   if (dx || dd) {
     const n = Math.hypot(dx, dd) || 1;
-    me.x = clamp(me.x + dx / n * SPEED_X * dt, 40, WORLD_W - 40);
+    me.x = clamp(me.x + dx / n * SPEED_X * dt, 40, SCENE === 'gohado' ? 4000 : WORLD_W - 40);   // 고하도는 숲길·옛 진영까지 더 넓다
     me.d = clamp(me.d + dd / n * SPEED_D * dt, D_MIN, D_MAX);
     me.walk = 1; resetStill();
   } else me.walk = 0;
