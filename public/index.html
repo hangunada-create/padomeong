@@ -104,7 +104,10 @@
            font-family: "Noto Serif KR", "Apple SD Gothic Neo", serif; box-shadow: inset 0 0 0 3px rgba(0,0,0,.12); }
   .stone .big { font-size: 21px; letter-spacing: .14em; writing-mode: vertical-rl; margin: 0 auto; height: 220px; text-shadow: 0 1px 0 rgba(0,0,0,.35); }
   .stone .rd { font-size: 12px; opacity: .8; margin-top: 6px; }
-  #stoneSheet { max-height: 82vh; overflow-y: auto; }
+  #stoneSheet, #pastSheet { max-height: 82vh; overflow-y: auto; }
+  #pastSheet .sec { font-size: 13px; line-height: 1.6; margin: 10px 0 0; text-align: left; }
+  #pastSheet .sec b { display: block; font-size: 12px; opacity: .65; margin-bottom: 2px; }
+  #pastSheet .sec.hl { background: rgba(240,220,170,.35); border-radius: 6px; padding: 4px 6px; }
   #stoneSheet .sec { font-size: 13px; line-height: 1.6; margin: 10px 0 0; text-align: left; }
   #stoneSheet .sec b { display: block; font-size: 12px; opacity: .65; margin-bottom: 2px; }
   .hud { transition: opacity 1.8s; }
@@ -261,6 +264,15 @@ body.film > :not(#sea) { display: none !important; }   /* #film: 버튼·글을 
 <div class="sec"><b>비석의 내력</b>1936년 이충무공 유적 모충각 곁에 세워졌고, 해방 뒤 치워졌다가 2008년 다시 세워졌어요. 곁의 숲길은 1597년 명량 싸움 뒤 이순신 장군이 진을 치고 겨울을 난 수군 진영 터로 이어져요.</div>
 <div class="sec"><b>뒤편의 목화밭</b>비석 뒤로 펼쳐진 이 목화밭은 실제 모습이 아니라, 고하도 목화 이야기를 떠올리며 파도멍이 그려 본 장면이에요. 실제 고하도에는 2013년부터 목화를 다시 심은 목화 체험장이 비석 가까이에 있어서, 가을이면 하얀 솜이 터지는 걸 직접 볼 수 있어요.</div>
 <div class="row"><button class="main" id="stoneClose">닫기</button></div></div>
+<div id="pastSheet" class="sheet"><div class="k">1597년 겨울, 보화도</div>
+<div class="note">숲길 끝, 안개 너머로 보이는 옛 수군 진영이에요. 지금의 고하도예요.</div>
+<div class="sec" data-k="gen"><b>바다를 보는 사람</b>명량에서 이긴 이순신 장군은 수군을 이끌고 고군산도까지 올라갔다가 다시 내려와, 1597년 음력 10월 29일 이 섬으로 진을 옮겼어요. 이듬해 봄 고금도로 옮길 때까지 108일을 여기서 머물렀어요.</div>
+<div class="sec" data-k="isl"><b>왜 이 섬이었을까</b>섬의 서북쪽이 병풍처럼 높이 솟아 겨울 북서풍을 막아 주고, 배를 감추기에도 좋았어요. 서남해 바닷길과 영산강 물길이 만나는 자리이기도 했고요. 『난중일기』에는 이 섬이 '보화도'로 적혀 있어요.</div>
+<div class="sec" data-k="ship"><b>새로 짓는 배</b>칠천량에서 수군을 거의 잃은 뒤였어요. 장군은 이곳에서 전선을 짓고 군량을 모으며 무너진 수군을 다시 일으켰어요. 지금 보이는 판옥선과 배를 짓는 사람들은 그 겨울을 떠올리며 그린 장면이에요.</div>
+<div class="sec" data-k="rice"><b>쌓여 가는 군량</b>섬이 작아 곡식이 적게 나고, 몰려드는 피란민을 받아들일 땅도 모자랐어요. 그래서 장군은 1598년 봄, 더 넓은 고금도로 진을 옮겼어요.</div>
+<div class="sec" data-k="stone"><b>그 뒤에 남은 것</b>1722년, 통제사 오중주와 장군의 5대손 이봉상이 옛터에 비를 세웠어요. 비문은 남구만이 지었어요. 지금 고하도 이충무공 유적에 가면 이 비와 모충각을 볼 수 있어요.</div>
+<div class="sec"><b>이 장면에 대해</b>기록을 바탕으로 파도멍이 그려 본 상상이에요. 장군의 모습과 옷차림, 배의 생김새는 실제와 다를 수 있어요. 내용은 한국민족문화대백과사전의 '고하도 이충무공 유적', '고하도 이충무공 기념비' 항목을 따랐어요.</div>
+<div class="row"><button class="main" id="pastClose">닫기</button></div></div>
 <div id="instSheet" class="sheet"><div class="k">심란할 때 바로 올 수 있게, 휴대폰 홈 화면에 이 바다를 둘까요?</div>
 <div class="note" id="instNote">아이콘을 누르면 주소창 없이 화면 가득 바다가 열려요.</div>
 <div class="row"><button class="sub" id="instNo">괜찮아요</button><button class="main" id="instYes">홈 화면에 두기</button></div></div>
@@ -4015,12 +4027,33 @@ function crossTo(where) {
 function onMoved(m) { peers.clear(); for (const a of m.p || []) addPeer(a); myRoom = m.room; if (m.room !== 'G') { writings.length = 0; for (const w of m.w || []) addWriting(w); } showCount(); }
 
 // ---------- 고하도 장면 ----------
-const STONE = { x: GX, d: 0.52 }, GBOAT = { x: GX - 760, d: 0.97 };     // 선착장은 왼쪽 끝, 비석은 밭 쪽으로 한참 걸어 들어간 곳
+const STONE = { x: GX, d: 0.52 }, GBOAT = { x: GX - 760, d: 0.97 };
+// 목화밭 오른쪽으로 이충무공 유적 가는 숲길, 그 끝에서 안개를 지나면 1597년 겨울의 수군 진영(상상 장면)
+const FOREST0 = GX + 560, PAST0 = GX + 1300, PAST1 = GX + 1520, GXMAX = GX + 2300;
+const PASTO = { gen: { x: GX + 1960, d: 0.56 }, ship: { x: GX + 1720, d: 0.36 }, rice: { x: GX + 2180, d: 0.55 }, isl: { x: GX + 1600, d: 0.44 } };
+const pastSheet = document.getElementById('pastSheet'), PS = 1.7;   // 옛 진영의 사람·물건은 조금 크게
+document.getElementById('pastClose').addEventListener('click', () => pastSheet.classList.remove('on'));
+let pastK = 0, forestTold = false, pastTold = false;
+function openPast(k) {
+  pastSheet.classList.add('on'); wake();
+  let el = null; for (const sec of pastSheet.querySelectorAll('.sec')) { sec.classList.toggle('hl', sec.dataset.k === k); if (sec.dataset.k === k) el = sec; }
+  pastSheet.scrollTop = el && k !== 'gen' ? el.offsetTop - 60 : 0;
+}
+function hitPast(cx, cy) {
+  if (pastK < 0.5) return null;
+  for (const k in PASTO) {
+    const o = PASTO[k], s = sOf(o.d) * PS, x = xOf(o.x, o.d), y = yOf(o.d), w = k === 'ship' ? 90 * s : 30 * s, h = k === 'gen' ? 70 * s : k === 'ship' ? 70 * s : 30 * s;
+    if (Math.abs(cx - x) < w && cy > y - h && cy < y + 10 * s) return k;
+  }
+  return null;
+}     // 선착장은 왼쪽 끝, 비석은 밭 쪽으로 한참 걸어 들어간 곳
 function stoneRect() { const s = sOf(STONE.d), x = xOf(STONE.x, STONE.d), y = yOf(STONE.d); return { x, y, s, w: 26 * s, h: 100 * s }; }
 function hitStone(cx, cy) { const r = stoneRect(); return Math.abs(cx - r.x) < r.w * 1.8 && cy > r.y - r.h - 12 * r.s && cy < r.y + 8 * r.s; }
 function hitGBoat(cx, cy) { const s = sOf(GBOAT.d); return Math.abs(cx - xOf(GBOAT.x, GBOAT.d)) < 55 * s && Math.abs(cy - yOf(GBOAT.d)) < 30 * s; }
 function openStone() { stoneSheet.classList.add('on'); stoneSheet.scrollTop = 0; stoneSeen = true; wake(); }
 function gohadoTap(e) {
+  const pk = hitPast(e.clientX, e.clientY);
+  if (pk) { openPast(pk); return; }
   if (hitStone(e.clientX, e.clientY)) {
     if (Math.abs(me.x - STONE.x) > 300 || Math.abs(me.d - STONE.d) > 0.3) { if (me.sit) setSit(false); me.tx = STONE.x - 90; me.td = 0.66; stoneWant = true; return; }
     openStone(); return;
@@ -4031,7 +4064,7 @@ function gohadoTap(e) {
   resetStill();
   if (me.sit) return;
   const wx = camX + (e.clientX - W / 2) / sOf(me.d), d = (e.clientY / H - 0.56) / 0.40;
-  me.tx = clamp(wx, GX - 740, GX + 520); me.td = clamp(d, 0.58, 0.98);
+  me.tx = clamp(wx, GX - 740, GXMAX); me.td = clamp(d, 0.58, 0.98);
 }
 function drawCotton(pn, t, nf) {
   const wind = 0.5 + Math.min(1.5, (WXF.wind || 3) / 6);
@@ -4044,7 +4077,8 @@ function drawCotton(pn, t, nf) {
     ctx.fillStyle = `rgb(${leaf.map(c => Math.round(c * (sh + 0.1))).join(',')})`;
     const bolls = [], off = (((W / 2 - camX * s) % step) + step) % step;
     for (let x = off - step; x < W + step; x += step) {
-      const wx = Math.round(camX + (x - W / 2) / s), sw = (Math.sin(t / 900 * wind + wx * 0.013 + r * 0.7) * 0.16 + Math.sin(t / 2300 + wx * 0.004) * 0.07) * wind;
+      const wx = Math.round(camX + (x - W / 2) / s); if (wx > FOREST0 + 40 * hash(wx * 0.37 + r)) continue;
+      const sw = (Math.sin(t / 900 * wind + wx * 0.013 + r * 0.7) * 0.16 + Math.sin(t / 2300 + wx * 0.004) * 0.07) * wind;
       const hgt = (20 + 8 * hash(wx * 0.7 + r)) * s, tx = x + Math.sin(sw) * hgt, ty = y - Math.cos(sw) * hgt;
       ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + (tx - x) * 0.3, y - hgt * 0.6, tx, ty); ctx.stroke();
       if (r > 8) { ctx.beginPath(); ctx.ellipse(x + (tx - x) * 0.5 - 4 * s, y - hgt * 0.5, 5 * s, 2.2 * s, -0.5 + sw, 0, 6.3); ctx.ellipse(x + (tx - x) * 0.6 + 4 * s, y - hgt * 0.62, 5 * s, 2.2 * s, 0.5 + sw, 0, 6.3); ctx.fill(); }
@@ -4091,15 +4125,183 @@ function drawStone(pn, nf) {
   for (let i = 0; i < 9; i++) ctx.fillRect(x - 3 * s, y - h + 14 * s + i * 8.4 * s, 6 * s, 5 * s);
   if (!stoneSeen) { const a = 0.5 + 0.5 * Math.sin(pn / 400); ctx.fillStyle = `rgba(255,255,255,${0.9 * a})`; ctx.beginPath(); ctx.arc(x + w * 0.7, y - h * 0.8, 2.4 * s, 0, 6.3); ctx.fill(); }
 }
+function drawPine(x, y, s, nf, seed) {          // 소나무: 휜 줄기에 층층이 얹힌 솔잎 덩이
+  const lean = (hash(seed) - 0.5) * 18 * s, h = (90 + 50 * hash(seed * 3.3)) * s;
+  ctx.strokeStyle = nf > 0.5 ? '#2a211c' : '#6b4a34'; ctx.lineWidth = Math.max(1.5, 5 * s); ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + lean * 0.2, y - h * 0.5, x + lean, y - h); ctx.stroke();
+  const g = nf > 0.5 ? [24, 40, 32] : [46, 86, 58];
+  for (let k = 0; k < 4; k++) {
+    const yy = y - h * (0.55 + k * 0.15), xx = x + lean * (0.55 + k * 0.15) + (hash(seed + k) - 0.5) * 16 * s, rw = (34 - k * 6) * s * (0.8 + 0.4 * hash(seed * 2 + k));
+    ctx.fillStyle = `rgb(${g.map(c => Math.round(c * (0.85 + k * 0.08))).join(',')})`;
+    ctx.beginPath(); ctx.ellipse(xx, yy, rw, rw * 0.32, (hash(seed * 5 + k) - 0.5) * 0.3, 0, 6.3); ctx.fill();
+  }
+}
+function drawForest(pn, t, nf) {
+  const k0 = xOf(FOREST0 - 80, 0.6); if (k0 > W + 40) return;
+  // 숲 바닥: 목화밭이 끝나는 자리부터 어두운 풀빛, 가운데로 흙길
+  const x0 = Math.max(-10, k0), gy = horizonY(), xe = Math.min(W + 10, xOf(PAST0 + 260, 0.6));
+  if (xe <= x0) return;
+  const fl = ctx.createLinearGradient(x0, 0, x0 + 160 * U, 0);
+  const fc = nf > 0.5 ? '30,40,32' : '84,110,70'; fl.addColorStop(0, `rgba(${fc},0)`); fl.addColorStop(1, `rgba(${fc},0.85)`);
+  ctx.fillStyle = fl; ctx.fillRect(x0, gy, xe - x0, H - gy);
+  const pyA = yOf(0.66), pyB = yOf(0.97);
+  ctx.fillStyle = nf > 0.5 ? 'rgba(70,58,44,.8)' : 'rgba(176,146,104,.85)';
+  ctx.beginPath(); ctx.moveTo(x0 + 60 * U, pyA); ctx.lineTo(W + 10, pyA - 4 * U); ctx.lineTo(W + 10, pyB + 6 * U); ctx.lineTo(x0 + 20 * U, pyB); ctx.closePath(); ctx.fill();   // 흙길은 옛 진영까지 이어진다
+  if (nf < 0.5) {                                       // 나뭇잎 사이로 떨어지는 볕
+    ctx.fillStyle = 'rgba(255,240,190,.18)';
+    for (let i = 0; i < 14; i++) { const wx = FOREST0 + 60 + i * 61, sx = xOf(wx, 0.8), sy = yOf(0.72 + 0.2 * hash(i * 4.7)); if (sx < x0 || sx > W) continue; const r = (6 + 6 * Math.sin(pn / 1700 + i)) * sOf(0.8); ctx.beginPath(); ctx.ellipse(sx, sy, r * 2, r * 0.6, 0, 0, 6.3); ctx.fill(); }
+  }
+  // 소나무 숲: 먼 줄부터
+  for (const d of [-0.2, 0.05, 0.3, 0.5]) {
+    const s = sOf(d), y = yOf(d);
+    for (let i = 0; i < 22; i++) {
+      const wx = FOREST0 - 20 + i * 48 + hash(i * 7.1 + d * 13) * 30; if (wx > PAST0 + 180) break;
+      const x = xOf(wx, d); if (x < -80 || x > W + 80) continue;
+      drawPine(x, y, s, nf, i * 3.7 + d * 11);
+    }
+  }
+  // 이정표
+  const ss = sOf(0.6), sx = xOf(FOREST0 - 30, 0.6), sy = yOf(0.6);
+  if (sx > -80 && sx < W + 80) {
+    ctx.fillStyle = nf > 0.5 ? '#3b2e22' : '#7a5a3a'; ctx.fillRect(sx - 2 * ss, sy - 46 * ss, 4 * ss, 46 * ss);
+    ctx.fillStyle = nf > 0.5 ? '#54412f' : '#b48b5c'; ctx.beginPath(); ctx.moveTo(sx - 30 * ss, sy - 50 * ss); ctx.lineTo(sx + 30 * ss, sy - 50 * ss); ctx.lineTo(sx + 38 * ss, sy - 42 * ss); ctx.lineTo(sx + 30 * ss, sy - 34 * ss); ctx.lineTo(sx - 30 * ss, sy - 34 * ss); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = nf > 0.5 ? '#d8cbb4' : '#3a2a1a'; ctx.font = `700 ${Math.max(9, Math.round(9 * ss))}px system-ui, "Apple SD Gothic Neo", sans-serif`; ctx.textAlign = 'center';
+    ctx.fillText('이충무공 유적 →', sx + 2 * ss, sy - 39 * ss);
+  }
+}
+function drawPanokseon(x, y, s, pn, nf, k, sails) {   // 판옥선: 넓은 판옥(갑판 위 집)과 여장, 돛 두 개, 양옆의 노
+  ctx.save(); ctx.globalAlpha = k; ctx.translate(x, y + Math.sin(pn / 1100 + x) * 1.2 * s);
+  const hull = nf > 0.5 ? '#2b221b' : '#5b4330', deck = nf > 0.5 ? '#3a2f25' : '#7d5f42', wall = nf > 0.5 ? '#4a3e32' : '#a5865f';
+  ctx.fillStyle = 'rgba(20,30,40,.25)'; ctx.beginPath(); ctx.ellipse(0, 4 * s, 70 * s, 5 * s, 0, 0, 6.3); ctx.fill();
+  ctx.strokeStyle = hull; ctx.lineWidth = 1.2 * s;
+  for (let i = -5; i <= 5; i++) { ctx.beginPath(); ctx.moveTo(i * 10 * s, -6 * s); ctx.lineTo(i * 10 * s - 8 * s, 6 * s + Math.sin(pn / 500 + i) * 2 * s); ctx.stroke(); }   // 노
+  ctx.fillStyle = hull; ctx.beginPath(); ctx.moveTo(-64 * s, -14 * s); ctx.lineTo(64 * s, -16 * s); ctx.lineTo(54 * s, 0); ctx.lineTo(-54 * s, 0); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = deck; ctx.fillRect(-48 * s, -30 * s, 96 * s, 16 * s);                       // 판옥
+  ctx.fillStyle = wall; for (let i = 0; i < 12; i++) ctx.fillRect(-48 * s + i * 8.2 * s, -36 * s, 5 * s, 6 * s);   // 여장
+  ctx.fillStyle = nf > 0.5 ? '#1e1915' : '#3e2f22'; for (let i = 0; i < 8; i++) ctx.fillRect(-42 * s + i * 11.5 * s, -25 * s, 4 * s, 4 * s);   // 총구멍
+  if (sails) {
+    ctx.strokeStyle = hull; ctx.lineWidth = 2 * s;
+    for (const mx of [-16, 18]) {
+      ctx.beginPath(); ctx.moveTo(mx * s, -36 * s); ctx.lineTo(mx * s, -96 * s); ctx.stroke();
+      ctx.fillStyle = nf > 0.5 ? 'rgba(150,140,120,.6)' : 'rgba(236,226,200,.92)';
+      const sw = Math.sin(pn / 1500 + mx) * 2 * s; ctx.beginPath(); ctx.moveTo(mx * s - 16 * s, -90 * s); ctx.lineTo(mx * s + 16 * s + sw, -90 * s); ctx.lineTo(mx * s + 18 * s + sw, -46 * s); ctx.lineTo(mx * s - 14 * s, -46 * s); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(90,70,50,.35)'; ctx.lineWidth = 0.8 * s; for (let j = 1; j < 5; j++) { ctx.beginPath(); ctx.moveTo(mx * s - 15 * s, -90 * s + j * 9 * s); ctx.lineTo(mx * s + 17 * s + sw, -90 * s + j * 9 * s); ctx.stroke(); }
+      ctx.strokeStyle = hull; ctx.lineWidth = 2 * s;
+    }
+  }
+  ctx.restore();
+}
+function drawPastSea(pn, nf) {                     // 진영 앞 바다(영산강 어귀): 안개가 걷히며 드러난다
+  if (pastK <= 0) return;
+  const hy = horizonY(), x0 = Math.max(-10, xOf(PAST0 + 60, 0.3)), y1 = yOf(0.26);
+  ctx.save(); ctx.globalAlpha = pastK;
+  const g = ctx.createLinearGradient(0, hy, 0, y1); g.addColorStop(0, nf > 0.5 ? '#1a2633' : '#7d97a0'); g.addColorStop(1, nf > 0.5 ? '#223040' : '#9fb3b0');
+  const sd = ctx.createLinearGradient(0, y1, 0, H); sd.addColorStop(0, nf > 0.5 ? '#3d382e' : '#cdbb92'); sd.addColorStop(1, nf > 0.5 ? '#4a4336' : '#bda97e');   // 진영 앞 모래톱
+  ctx.fillStyle = sd; ctx.beginPath(); ctx.moveTo(x0 + 40 * U, y1); ctx.lineTo(W + 10, y1); ctx.lineTo(W + 10, H); ctx.lineTo(x0 - 60 * U, H); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x0 + 120 * U, hy - 2); ctx.lineTo(W + 10, hy - 2); ctx.lineTo(W + 10, y1); ctx.quadraticCurveTo(x0 + 80 * U, y1 + 6 * U, x0, y1 + 20 * U); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.28)'; ctx.lineWidth = Math.max(1, U);
+  for (let i = 0; i < 5; i++) { const yy = lerp(hy, y1, (i + 0.5) / 5) + Math.sin(pn / 900 + i) * 2 * U; ctx.beginPath(); ctx.moveTo(x0 + 140 * U - i * 20 * U, yy); ctx.lineTo(W, yy); ctx.stroke(); }
+  ctx.restore();
+  // 떠 있는 판옥선 두 척
+  for (const [wx, d, sl] of [[GX + 1880, -0.25, true], [GX + 2150, -0.05, true], [GX + 2020, -0.4, false]]) {
+    const x = xOf(wx, d); if (x < -300 || x > W + 300) continue; drawPanokseon(x, yOf(d), sOf(d) * 2.2, pn, nf, pastK, sl);
+  }
+}
+function drawSoldier(x, y, s, nf, act, pn, ph) {    // 일하는 수군: 머리띠, 짧은 옷. act: saw | carry | stand
+  const body = nf > 0.5 ? '#2e2a26' : '#d8d0bc', dark = nf > 0.5 ? '#1c1916' : '#55483a';
+  const bob = act === 'carry' ? Math.abs(Math.sin(pn / 300 + ph)) * 1.5 * s : 0;
+  ctx.fillStyle = dark; ctx.fillRect(x - 3 * s, y - 14 * s, 2.4 * s, 14 * s); ctx.fillRect(x + 0.6 * s, y - 14 * s, 2.4 * s, 14 * s);
+  ctx.fillStyle = body; ctx.fillRect(x - 5 * s, y - 30 * s - bob, 10 * s, 17 * s);
+  ctx.fillStyle = nf > 0.5 ? '#3a332c' : '#c69a72'; ctx.beginPath(); ctx.arc(x, y - 35 * s - bob, 4.6 * s, 0, 6.3); ctx.fill();
+  ctx.fillStyle = dark; ctx.fillRect(x - 4.8 * s, y - 38 * s - bob, 9.6 * s, 2 * s);
+  if (act === 'saw') { const a = Math.sin(pn / 180 + ph) * 6 * s; ctx.strokeStyle = dark; ctx.lineWidth = 1.4 * s; ctx.beginPath(); ctx.moveTo(x + 4 * s, y - 24 * s); ctx.lineTo(x + 16 * s + a, y - 16 * s); ctx.stroke(); }
+  if (act === 'carry') { ctx.fillStyle = nf > 0.5 ? '#4a4030' : '#c9b48a'; ctx.beginPath(); ctx.ellipse(x, y - 43 * s - bob, 8 * s, 4 * s, 0, 0, 6.3); ctx.fill(); }
+}
+function drawGeneral(x, y, s, nf, pn) {             // 뒷모습: 바다를 보는 장군 (갑옷, 투구, 칼). 얼굴은 그리지 않는다
+  const sway = Math.sin(pn / 1400) * 1.5 * s;
+  ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(x, y + 1 * s, 14 * s, 3.5 * s, 0, 0, 6.3); ctx.fill();
+  ctx.fillStyle = nf > 0.5 ? '#2a1512' : '#7a2a22';                                   // 갑옷 자락(두정갑)
+  ctx.beginPath(); ctx.moveTo(x - 9 * s, y - 40 * s); ctx.lineTo(x + 9 * s, y - 40 * s); ctx.lineTo(x + 12 * s + sway, y - 4 * s); ctx.lineTo(x - 12 * s + sway, y - 4 * s); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = nf > 0.5 ? '#c8b27a55' : '#d9b65a'; for (let r = 0; r < 4; r++) for (let c = -2; c <= 2; c++) { ctx.beginPath(); ctx.arc(x + c * 3.6 * s + sway * r / 4, y - 34 * s + r * 8 * s, 0.9 * s, 0, 6.3); ctx.fill(); }   // 두정(징)
+  ctx.fillStyle = nf > 0.5 ? '#1a1412' : '#2f241e'; ctx.fillRect(x - 6 * s, y - 5 * s, 4 * s, 5 * s); ctx.fillRect(x + 2 * s, y - 5 * s, 4 * s, 5 * s);
+  ctx.strokeStyle = nf > 0.5 ? '#2b2620' : '#3b302a'; ctx.lineWidth = 2 * s; ctx.beginPath(); ctx.moveTo(x + 10 * s, y - 26 * s); ctx.lineTo(x + 15 * s + sway, y - 4 * s); ctx.stroke();   // 칼
+  ctx.fillStyle = nf > 0.5 ? '#2d2420' : '#4a3a30'; ctx.beginPath(); ctx.arc(x, y - 46 * s, 6 * s, 0, 6.3); ctx.fill();   // 뒷머리
+  ctx.fillStyle = nf > 0.5 ? '#3a3026' : '#5c4c3a'; ctx.beginPath(); ctx.arc(x, y - 48 * s, 6.8 * s, Math.PI, 0); ctx.fill();   // 투구
+  ctx.fillRect(x - 8 * s, y - 48 * s, 16 * s, 2.2 * s);
+  ctx.strokeStyle = nf > 0.5 ? '#3a3026' : '#5c4c3a'; ctx.lineWidth = 1.4 * s; ctx.beginPath(); ctx.moveTo(x, y - 54 * s); ctx.lineTo(x, y - 62 * s); ctx.stroke();
+  ctx.fillStyle = nf > 0.5 ? '#5a2020' : '#c0392b'; ctx.beginPath(); ctx.ellipse(x + sway * 0.6, y - 64 * s, 2.4 * s, 4 * s, 0, 0, 6.3); ctx.fill();   // 상모
+}
+function drawPastCamp(pn, nf) {
+  if (pastK <= 0) return;
+  ctx.save(); ctx.globalAlpha = pastK;
+  // 막사 두 채
+  for (const [wx, d] of [[GX + 1590, 0.42], [GX + 2240, 0.4]]) {
+    const s = sOf(d) * PS, x = xOf(wx, d), y = yOf(d); if (x < -100 || x > W + 100) continue;
+    ctx.fillStyle = nf > 0.5 ? '#3a352c' : '#e7dcc2'; ctx.beginPath(); ctx.moveTo(x - 34 * s, y); ctx.lineTo(x, y - 34 * s); ctx.lineTo(x + 34 * s, y); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = nf > 0.5 ? '#2a261f' : '#bfb294'; ctx.beginPath(); ctx.moveTo(x - 6 * s, y); ctx.lineTo(x, y - 18 * s); ctx.lineTo(x + 6 * s, y); ctx.closePath(); ctx.fill();
+    if (nf > 0.5) { ctx.fillStyle = 'rgba(255,190,110,.5)'; ctx.beginPath(); ctx.moveTo(x - 5 * s, y); ctx.lineTo(x, y - 15 * s); ctx.lineTo(x + 5 * s, y); ctx.closePath(); ctx.fill(); }
+  }
+  // 수(帥) 깃발
+  { const d = 0.46, s = sOf(d) * PS, x = xOf(GX + 2060, d), y = yOf(d);
+    if (x > -80 && x < W + 80) {
+      ctx.strokeStyle = nf > 0.5 ? '#2a221b' : '#5b4330'; ctx.lineWidth = 2 * s; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 90 * s); ctx.stroke();
+      const wv = Math.sin(pn / 600) * 4 * s; ctx.fillStyle = nf > 0.5 ? '#6d5a2c' : '#e9c84f';
+      ctx.beginPath(); ctx.moveTo(x, y - 88 * s); ctx.quadraticCurveTo(x + 18 * s, y - 92 * s + wv, x + 36 * s, y - 86 * s); ctx.lineTo(x + 36 * s, y - 60 * s); ctx.quadraticCurveTo(x + 18 * s, y - 66 * s + wv, x, y - 62 * s); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = nf > 0.5 ? '#2a1a10' : '#3a2410'; ctx.font = `700 ${Math.max(8, Math.round(17 * s))}px "Noto Serif KR", serif`; ctx.textAlign = 'center'; ctx.fillText('帥', x + 18 * s, y - 68 * s + wv * 0.5);
+    } }
+  // 짓고 있는 배: 나무 받침 위 뼈대, 톱질하는 사람 둘
+  { const o = PASTO.ship, s = sOf(o.d) * PS, x = xOf(o.x, o.d), y = yOf(o.d);
+    if (x > -160 && x < W + 160) {
+      ctx.strokeStyle = nf > 0.5 ? '#3a2f25' : '#8a6a48'; ctx.lineWidth = 3 * s;
+      for (let i = -4; i <= 4; i++) { ctx.beginPath(); ctx.moveTo(x + i * 14 * s, y - 6 * s); ctx.quadraticCurveTo(x + i * 14 * s + (i < 0 ? -10 : 10) * s, y - 26 * s, x + i * 14 * s, y - 40 * s); ctx.stroke(); }   // 갈빗대
+      ctx.fillStyle = nf > 0.5 ? '#3a2f25' : '#7d5f42'; ctx.beginPath(); ctx.moveTo(x - 66 * s, y - 14 * s); ctx.lineTo(x + 66 * s, y - 16 * s); ctx.lineTo(x + 56 * s, y - 4 * s); ctx.lineTo(x - 56 * s, y - 4 * s); ctx.closePath(); ctx.fill();   // 밑판
+      ctx.fillStyle = nf > 0.5 ? '#2b221b' : '#6b5038'; for (const bx of [-40, 0, 40]) ctx.fillRect(x + bx * s - 5 * s, y - 4 * s, 10 * s, 6 * s);   // 받침목
+      drawSoldier(x - 80 * s, y + 4 * s, s, nf, 'saw', pn, 0); drawSoldier(x + 84 * s, y + 4 * s, s, nf, 'saw', pn, 1.7);
+    } }
+  // 군량 가마니 더미와 나르는 사람
+  { const o = PASTO.rice, s = sOf(o.d) * PS, x = xOf(o.x, o.d), y = yOf(o.d);
+    if (x > -100 && x < W + 100) {
+      ctx.fillStyle = nf > 0.5 ? '#4a4030' : '#cdb784';
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 4 - r; c++) { ctx.beginPath(); ctx.ellipse(x + (c - (3 - r) / 2) * 15 * s, y - 6 * s - r * 10 * s, 8 * s, 5.5 * s, 0, 0, 6.3); ctx.fill(); }
+      ctx.strokeStyle = nf > 0.5 ? 'rgba(0,0,0,.3)' : 'rgba(120,90,50,.45)'; ctx.lineWidth = 0.8 * s;
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 4 - r; c++) { ctx.beginPath(); ctx.moveTo(x + (c - (3 - r) / 2) * 15 * s - 5 * s, y - 6 * s - r * 10 * s); ctx.lineTo(x + (c - (3 - r) / 2) * 15 * s + 5 * s, y - 6 * s - r * 10 * s); ctx.stroke(); }
+      const walk = ((pn / 60) % 160) - 80; drawSoldier(x - 60 * s + walk * s * 0.4, y + 6 * s, s, nf, 'carry', pn, 0.5);
+    } }
+  // 바다를 보는 장군
+  { const o = PASTO.gen, s = sOf(o.d) * PS, x = xOf(o.x, o.d), y = yOf(o.d); if (x > -60 && x < W + 60) drawGeneral(x, y, s, nf, pn); }
+  ctx.restore();
+}
+function drawPastVeil(pn) {                         // 과거로 들어가는 느낌: 옛 그림처럼 바랜 빛, 가장자리 어둠, 흩날리는 안개
+  if (pastK <= 0) return;
+  const k = pastK;
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = `rgba(222,200,160,${0.55 * k})`; ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = 'source-over';
+  const v = ctx.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.35, W / 2, H * 0.55, Math.max(W, H) * 0.75);
+  v.addColorStop(0, 'rgba(40,28,14,0)'); v.addColorStop(1, `rgba(40,28,14,${0.45 * k})`); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+  const mid = 1 - Math.abs(k - 0.5) * 2;               // 경계를 지날 때 짙은 안개
+  if (mid > 0.02) { ctx.fillStyle = `rgba(240,236,226,${0.55 * mid})`; ctx.fillRect(0, 0, W, H); }
+  ctx.fillStyle = `rgba(250,246,236,${0.18 * k})`;
+  for (let i = 0; i < 6; i++) { const x = ((i * 0.23 + pn / 60000) % 1.2 - 0.1) * W, y = horizonY() + (0.1 + 0.12 * i) * (H - horizonY()); ctx.beginPath(); ctx.ellipse(x, y, W * 0.25, 10 * U, 0, 0, 6.3); ctx.fill(); }
+  ctx.restore();
+}
 function frameGohado(pn, dt, t) {
   stepMe(dt * 0.65);                 // 목화밭 길은 천천히 걷는다
-  me.x = clamp(me.x, GX - 740, GX + 520); me.d = clamp(me.d, 0.56, 0.99);
+  me.x = clamp(me.x, GX - 740, GXMAX); me.d = clamp(me.d, 0.56, 0.99);
   stepPeers(dt);
-  camX += (clamp(me.vx, GX - 590, GX + 160) - camX) * (1 - Math.pow(0.02, dt));
+  camX += (clamp(me.vx, GX - 590, GXMAX - 260) - camX) * (1 - Math.pow(0.02, dt));
+  pastK = clamp((camX - PAST0) / (PAST1 - PAST0), 0, 1);
+  if (joined && !forestTold && me.x > FOREST0 - 60) { forestTold = true; toast('오른쪽은 이충무공 유적으로 가는 숲길이에요'); }
+  if (joined && !pastTold && pastK > 0.7) { pastTold = true; toast('안개 너머 · 1597년 겨울, 보화도'); }
+  { const cl = document.getElementById('calmLine'), want = pastK > 0.6 ? '1597년 겨울 · 이순신 장군이 머문 108일' : null;
+    if (want && cl.textContent !== want) { cl.dataset.prev = cl.textContent; cl.textContent = want; } else if (!want && cl.dataset.prev && cl.textContent.startsWith('1597')) { cl.textContent = cl.dataset.prev; delete cl.dataset.prev; } }
   const pal = weatherPal(palette(hourNow())), nf = nightF(pal), night = nf > 0.5;
   drawSky(pal, t, hourNow()); drawMeteors(pn, t, pal); drawConstel(pn, pal);
   drawGohadoBack(t, nf);
+  drawForest(pn, t, nf);
+  drawPastSea(pn, nf);
   drawCotton(pn, t, nf);
+  drawPastCamp(pn, nf);
   const all = [...peers.values()]; if (joined) all.push(me);
   all.push({ stone: true, vd: STONE.d }, { gboat: true, vd: GBOAT.d });
   all.sort((a, b) => a.vd - b.vd);
@@ -4109,6 +4311,7 @@ function frameGohado(pn, dt, t) {
     drawPerson(a, t, false, night); drawGift(a, pn, night); drawPersonFx(a, pn);
   }
   drawGestures(pn); drawBreath(t);
+  drawPastVeil(pn);
   if (stoneWant && me.tx == null) { stoneWant = false; openStone(); }
   if (pal.shade > 0.01) { const sh = ctx.createLinearGradient(0, horizonY(), 0, H); sh.addColorStop(0, `rgba(8,14,44,${pal.shade * 0.25})`); sh.addColorStop(1, `rgba(8,14,44,${pal.shade})`); ctx.fillStyle = sh; ctx.fillRect(0, horizonY(), W, H); }
   drawPrecip(pn, t);

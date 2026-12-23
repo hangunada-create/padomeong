@@ -596,7 +596,7 @@ wss.on('connection', (ws, req) => {
     const me = people.get(id); if (!me) return;
 
     if (m.t === 's') {
-      me.x = clamp(num(m.x, me.x), 40, WORLD_W - 40);
+      me.x = clamp(num(m.x, me.x), 40, me.room === 'G' ? 4000 : WORLD_W - 40);   // 고하도는 숲길·옛 진영까지 더 넓다
       me.d = clamp(num(m.d, me.d), D_MIN, D_MAX);
       const sit = m.sit ? 1 : 0;
       if (sit && !me.sit) sitSince = t;
@@ -696,7 +696,7 @@ wss.on('connection', (ws, req) => {
       const from = me.room, set0 = rooms.get(from);
       if (set0) { set0.delete(id); if (!set0.size && from !== 1 && from !== 'G') { rooms.delete(from); writings.delete(from); } }
       sendRoom(from, { t: 'out', id });
-      me.room = next; me.x = clamp(num(m.x, me.x), 40, WORLD_W - 40); me.d = clamp(num(m.d, me.d), D_MIN, D_MAX); me.sit = 0; me.k = 0;
+      me.room = next; me.x = clamp(num(m.x, me.x), 40, next === 'G' ? 4000 : WORLD_W - 40); me.d = clamp(num(m.d, me.d), D_MIN, D_MAX); me.sit = 0; me.k = 0;
       if (!rooms.has(next)) rooms.set(next, new Set());
       const list = [];
       for (const pid of rooms.get(next)) { const p = people.get(pid); if (p) list.push([pid, p.x, p.d, p.sit, p.color, p.name, p.k, p.g, p.st, p.n]); }
