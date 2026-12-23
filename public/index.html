@@ -4029,7 +4029,8 @@ function onMoved(m) { peers.clear(); for (const a of m.p || []) addPeer(a); myRo
 // ---------- 고하도 장면 ----------
 const STONE = { x: GX, d: 0.52 }, GBOAT = { x: GX - 760, d: 0.97 };
 // 목화밭 오른쪽으로 이충무공 유적 가는 숲길, 그 끝에서 안개를 지나면 1597년 겨울의 수군 진영(상상 장면)
-const FOREST0 = GX + 230, FEND = GX + 1250, PL = GX + 1580, PR = GX + 2320, PAST0 = PL - 320, GXMAX = PR;
+const GF = GX + 1000;      // 목화밭을 넓게: 숲과 옛 진영은 비석에서 한참 더 오른쪽
+const FOREST0 = GF + 230, FEND = GF + 1250, PL = GF + 1580, PR = GF + 2320, PAST0 = PL - 320, GXMAX = PR;
 const ENDD = 0.82, inPast = () => me.x > (FEND + PL) / 2;
 // 숲길 미로: 갈림길 셋, 막다른 길 셋. 갈래는 나무 모양이라 안개까지 닿는 길은 하나뿐이다
 const DU = 500;                                      // 깊이 1을 가로 몇 칸으로 칠지 (거리 계산용)
@@ -4063,8 +4064,6 @@ const FINDS = [                                      // 막다른 길에 하나�
   { at: 'X2', k: 'moss', t: '이끼 낀 돌 · 앉았다 간 사람이 많은지 가운데만 반들반들해요' },
   { at: 'X3', k: 'cones', t: '솔방울 더미 · 누군가 모아 두고 잊어버린 것 같아요' },
 ].map(o => ({ ...o, x: MAZE.V[MAZE.id[o.at]].x, d: MAZE.V[MAZE.id[o.at]].d, seen: false }));
-const SHORT = { x: FOREST0 - 125, d: 0.86 };          // 한 번 다녀온 사람에게만 서는 지름길 표지
-const beenPast = () => load('pm_past', '') === '1';
 let mazeQ = [], mazeT = 0;                            // 걸어갈 길목 줄, 숲에서 헤맨 시간(초)
 const inForest = () => !inPast() && me.x > FOREST0 - 40;
 function mazeGo(x, d) {                               // 가까운 곳은 그 자리까지, 먼 곳은 그쪽으로 난 길을 다음 갈림길까지만
@@ -4105,7 +4104,7 @@ const TREES = (() => { const a = []; let i = 0;
     a.push({ x: tx, d: td, seed: i * 0.37 });
   }
   return a.sort((p, q) => p.d - q.d); })();
-const PASTO = { gen: { x: GX + 1960, d: 0.56 }, ship: { x: GX + 1720, d: 0.36 }, rice: { x: GX + 2180, d: 0.55 }, isl: { x: GX + 1600, d: 0.44 } };
+const PASTO = { gen: { x: GF + 1960, d: 0.56 }, ship: { x: GF + 1720, d: 0.36 }, rice: { x: GF + 2180, d: 0.55 }, isl: { x: GF + 1600, d: 0.44 } };
 const pastSheet = document.getElementById('pastSheet'), PS = 1.7;   // 옛 진영의 사람·물건은 조금 크게
 document.getElementById('pastClose').addEventListener('click', () => pastSheet.classList.remove('on'));
 let pastK = 0, forestTold = false, pastTold = false;
@@ -4130,7 +4129,7 @@ function hitMarker(cx, cy, wx, d = ENDD) { const s = sOf(d), x = xOf(wx, d), y =
 function goPast(to) {                               // 숲길 끝에서 안개 속으로 (또는 돌아오기)
   if (fadeEl.classList.contains('on')) return;
   if (me.sit) setSit(false);
-  mazeQ = []; if (to) save('pm_past', '1');
+  mazeQ = [];
   fadeEl.textContent = to ? '안개 속으로… 1597년 겨울' : '숲 어귀로 돌아가는 중…'; fadeEl.classList.add('on');
   setTimeout(() => {
     if (to) { me.x = PL + 150; me.d = 0.8; } else { me.x = FOREST0 - 60; me.d = 0.8; mazeT = 0; }
@@ -4144,7 +4143,6 @@ function gohadoTap(e) {
   if (!inPast() && hitMarker(e.clientX, e.clientY, FEND)) {
     if (mazeRoute(mazeNear(me.x, me.d)[0], MAZE.id.Z).length <= 14 && inForest()) { goPast(true); return; }   // 표지 앞까지 와야 넘어간다
   }
-  if (!inPast() && beenPast() && hitMarker(e.clientX, e.clientY, SHORT.x, SHORT.d)) { goPast(true); return; }
   if (!inPast()) for (const o of FINDS) { const s = sOf(o.d); if (Math.hypot(me.x - o.x, (me.d - o.d) * DU) < 90 && Math.hypot(e.clientX - xOf(o.x, o.d) - 36 * s, e.clientY - yOf(o.d) + 6 * s) < 30 * s) { toast(o.t); return; } }
   if (inPast() && hitMarker(e.clientX, e.clientY, PL + 40)) { goPast(false); return; }
   if (hitStone(e.clientX, e.clientY)) {
@@ -4252,7 +4250,7 @@ function drawForest(pn, t, nf) {                  // 숲 바닥과 구불구불�
   ctx.fill();
   if (nf < 0.5) { ctx.fillStyle = 'rgba(255,240,190,.2)';                       // 길 위에 떨어지는 볕
     MAZE.V.forEach((v, i) => { if (i % 6) return; const q = sOf(v.d), r = (5 + 3 * Math.sin(pn / 1700 + i)) * q; ctx.beginPath(); ctx.ellipse(xOf(v.x, v.d), yOf(v.d), r * 2, r * 0.6, 0, 0, 6.3); ctx.fill(); }); }
-  if (mazeT > 60 && !beenPast()) {                                              // 오래 헤매면 강아지 발자국이 맞는 길을 알려 준다
+  if (mazeT > 60) {                                              // 오래 헤매면 강아지 발자국이 맞는 길을 알려 준다
     ctx.fillStyle = nf > 0.5 ? 'rgba(230,220,200,.5)' : 'rgba(84,58,34,.6)';
     TRUEPATH.forEach((n, i) => { if (i % 2) return; const v = MAZE.V[n], q = sOf(v.d), X = xOf(v.x, v.d) + (i % 4 ? 4 : -4) * q, Y = yOf(v.d) + (i % 4 ? 2 : -2) * q; if (X < -20 || X > W + 20) return;
       ctx.beginPath(); ctx.ellipse(X, Y, 2.8 * q, 2 * q, 0, 0, 6.3); for (const [ox, oy] of [[-3, -2.6], [0, -3.8], [3, -2.6]]) { ctx.moveTo(X + (ox + 1.2) * q, Y + oy * q); ctx.arc(X + ox * q, Y + oy * q, 1.2 * q, 0, 6.3); } ctx.fill(); });
@@ -4326,7 +4324,7 @@ function drawPastSea(pn, nf) {                     // 진영 앞 바다(영산�
   for (let i = 0; i < 5; i++) { const yy = lerp(hy, y1, (i + 0.5) / 5) + Math.sin(pn / 900 + i) * 2 * U; ctx.beginPath(); ctx.moveTo(x0 + 140 * U - i * 20 * U, yy); ctx.lineTo(W, yy); ctx.stroke(); }
   ctx.restore();
   // 떠 있는 판옥선 두 척
-  for (const [wx, d, sl] of [[GX + 1880, -0.25, true], [GX + 2150, -0.05, true], [GX + 2020, -0.4, false]]) {
+  for (const [wx, d, sl] of [[GF + 1880, -0.25, true], [GF + 2150, -0.05, true], [GF + 2020, -0.4, false]]) {
     const x = xOf(wx, d); if (x < -300 || x > W + 300) continue; drawPanokseon(x, yOf(d), sOf(d) * 2.2, pn, nf, pastK, sl, wx * 0.01);
   }
 }
@@ -4358,14 +4356,14 @@ function drawPastCamp(pn, nf) {
   if (pastK <= 0) return;
   ctx.save(); ctx.globalAlpha = pastK;
   // 막사 두 채
-  for (const [wx, d] of [[GX + 1590, 0.42], [GX + 2240, 0.4]]) {
+  for (const [wx, d] of [[GF + 1590, 0.42], [GF + 2240, 0.4]]) {
     const s = sOf(d) * PS, x = xOf(wx, d), y = yOf(d); if (x < -100 || x > W + 100) continue;
     ctx.fillStyle = nf > 0.5 ? '#3a352c' : '#e7dcc2'; ctx.beginPath(); ctx.moveTo(x - 34 * s, y); ctx.lineTo(x, y - 34 * s); ctx.lineTo(x + 34 * s, y); ctx.closePath(); ctx.fill();
     ctx.fillStyle = nf > 0.5 ? '#2a261f' : '#bfb294'; ctx.beginPath(); ctx.moveTo(x - 6 * s, y); ctx.lineTo(x, y - 18 * s); ctx.lineTo(x + 6 * s, y); ctx.closePath(); ctx.fill();
     if (nf > 0.5) { ctx.fillStyle = 'rgba(255,190,110,.5)'; ctx.beginPath(); ctx.moveTo(x - 5 * s, y); ctx.lineTo(x, y - 15 * s); ctx.lineTo(x + 5 * s, y); ctx.closePath(); ctx.fill(); }
   }
   // 수(帥) 깃발
-  { const d = 0.46, s = sOf(d) * PS, x = xOf(GX + 2060, d), y = yOf(d);
+  { const d = 0.46, s = sOf(d) * PS, x = xOf(GF + 2060, d), y = yOf(d);
     if (x > -80 && x < W + 80) {
       ctx.strokeStyle = nf > 0.5 ? '#2a221b' : '#5b4330'; ctx.lineWidth = 2 * s; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 90 * s); ctx.stroke();
       const wv = Math.sin(pn / 600) * 4 * s; ctx.fillStyle = nf > 0.5 ? '#6d5a2c' : '#e9c84f';
@@ -4416,7 +4414,7 @@ function frameGohado(pn, dt, t) {
   const cmin = inPast() ? PL + 240 : GX - 590, cmax = inPast() ? PR - 240 : FEND - 120;
   camX += (clamp(me.vx, cmin, cmax) - camX) * (1 - Math.pow(0.02, dt));
   pastK = inPast() ? 1 : 0;
-  if (joined && !forestTold && me.x > FOREST0 - 60) { forestTold = true; toast(beenPast() ? '숲길이에요 · 어귀의 지름길로 바로 갈 수도 있어요' : '갈림길이 있는 숲이에요 · 안개가 피는 곳을 찾아보세요'); }
+  if (joined && !forestTold && me.x > FOREST0 - 60) { forestTold = true; toast('갈림길이 있는 숲이에요 · 안개가 피는 곳을 찾아보세요'); }
   { const cl = document.getElementById('calmLine'), want = pastK > 0.6 ? '1597년 겨울 · 이순신 장군이 머문 108일' : null;
     if (want && cl.textContent !== want) { cl.dataset.prev = cl.textContent; cl.textContent = want; } else if (!want && cl.dataset.prev && cl.textContent.startsWith('1597')) { cl.textContent = cl.dataset.prev; delete cl.dataset.prev; } }
   const pal = weatherPal(palette(hourNow())), nf = nightF(pal), night = nf > 0.5;
@@ -4429,11 +4427,10 @@ function frameGohado(pn, dt, t) {
   if (inPast()) drawMarker(PL + 40, '← 숲 어귀로 돌아가기', pn, nf, false);
   const all = [...peers.values()]; if (joined) all.push(me);
   all.push({ stone: true, vd: STONE.d }, { gboat: true, vd: GBOAT.d });
-  if (!inPast()) { for (const tr of TREES) if (tr.d >= 0) all.push({ tree: tr, vd: tr.d }); all.push({ marker: true, vd: ENDD - 0.002 }); if (beenPast()) all.push({ short: true, vd: SHORT.d }); for (const o of FINDS) all.push({ find: o, vd: o.d - 0.003 }); }
+  if (!inPast()) { for (const tr of TREES) if (tr.d >= 0) all.push({ tree: tr, vd: tr.d }); all.push({ marker: true, vd: ENDD - 0.002 }); for (const o of FINDS) all.push({ find: o, vd: o.d - 0.003 }); }
   all.sort((a, b) => a.vd - b.vd);
   for (const a of all) {
     if (a.tree) { drawTree(a.tree, nf); continue; }
-    if (a.short) { drawMarker(SHORT.x, '지름길 · 1597년 겨울로', pn, nf, false, SHORT.d); continue; }
     if (a.find) { drawFind(a.find, nf); continue; }
     if (a.marker) { drawMarker(FEND, '숲길 끝 · 안개 속으로', pn, nf, true); continue; }
     if (a.stone) { drawStone(pn, nf); continue; }
@@ -5138,7 +5135,7 @@ function stepMe(dt) {
   }
   if (dx || dd) {
     const n = Math.hypot(dx, dd) || 1;
-    me.x = clamp(me.x + dx / n * SPEED_X * dt, 40, SCENE === 'gohado' ? 4000 : WORLD_W - 40);   // 고하도는 숲길·옛 진영까지 더 넓다
+    me.x = clamp(me.x + dx / n * SPEED_X * dt, 40, SCENE === 'gohado' ? 5000 : WORLD_W - 40);   // 고하도는 숲길·옛 진영까지 더 넓다
     me.d = clamp(me.d + dd / n * SPEED_D * dt, D_MIN, D_MAX);
     me.walk = 1; resetStill();
   } else me.walk = 0;
@@ -5577,7 +5574,7 @@ const sw = document.getElementById('swatches'), nick = document.getElementById('
    pm_letter1  처음 온 사람에게 가는 병을 받았는지('1')
    pm_clue     대반동 숨은 이야기 단서 수   pm_back  수첩 뒷면 열쇠 찾은 것(예: '0,1')        pm_mybottles 내가 띄운 병 [번호, 읽힌 수, 열쇠, 본 답장 수, 글]
    pm_name / pm_color / pm_gender / pm_seat / pm_neck / pm_hat…   내 모습 (pm_hat: 빨간 털모자 쓰는 중 '1')
-   pm_past     고하도 숲 미로를 지나 1597년 진영에 다녀왔는지('1') · 지름길 표지가 선다
+   pm_past     (잠깐 쓰던 지름길 기록, 이제 안 씀)
    pm_vol      전체 소리 크기(0~1, 파도+효과음)   (pm_volwave: 예전 파도 소리 크기, 이제 안 씀)
    그 밖: pm_week, pm_walker, pm_storm, pm_shells, pm_rit, pm_photos, pm_oldday, pm_map, pm_glass, pm_fw(한 발 시절, 안 씀), pm_fw5, pm_constel, pm_cardhung, pm_inst, pm_neckmade, pm_test */
 function load(k, f) { try { const v = localStorage.getItem(k); return v === null ? f : v; } catch (e) { return f; } }
