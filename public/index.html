@@ -4066,6 +4066,7 @@ const FINDS = [                                      // 막다른 길에 하나�
 ].map(o => ({ ...o, x: MAZE.V[MAZE.id[o.at]].x, d: MAZE.V[MAZE.id[o.at]].d, seen: false }));
 let mazeQ = [], mazeT = 0;                            // 걸어갈 길목 줄, 숲에서 헤맨 시간(초)
 const inForest = () => !inPast() && me.x > FOREST0 - 40;
+const endK = () => inForest() ? clamp((195 - Math.hypot(me.vx - FEND, (me.vd - ENDD) * DU)) / 60, 0, 1) : 0;   // 숲길 끝은 바로 앞까지 와야 드러난다
 function mazeGo(x, d) {                               // 가까운 곳은 그 자리까지, 먼 곳은 그쪽으로 난 길을 다음 갈림길까지만
   const [a] = mazeNear(me.x, me.d), [b] = mazeNear(x, d); let r = mazeRoute(a, b);
   if (r.length > 18) {
@@ -4098,7 +4099,6 @@ const TREES = (() => { const a = []; let i = 0;
   for (let x = FOREST0 - 20; x <= FEND + 520; x += 30) for (let d = -0.35; d <= 1.06; d += 0.09) {
     i++; const tx = x + (hash(i * 1.7) - 0.5) * 26, td = d + (hash(i * 3.1) - 0.5) * 0.06;
     if (mazeNear(tx, td)[1] < 34) continue;                               // 길은 비워 둔다
-    if (Math.abs(tx - FEND) < 80 && td > ENDD - 0.14) continue;           // 숲길 끝 표지 둘레
     if (FINDS.some(o => Math.hypot(tx - o.x - 36, (td - o.d) * DU) < 36)) continue;   // 막다른 길에 놓인 것 자리
     if (td > 0.98 && hash(i * 5.3) < 0.6) continue;                       // 맨 앞줄은 듬성듬성
     a.push({ x: tx, d: td, seed: i * 0.37 });
@@ -4246,13 +4246,14 @@ function drawForest(pn, t, nf) {                  // 숲 바닥과 구불구불�
   ctx.fillStyle = fc; ctx.beginPath(); ctx.moveTo(ax, horizonY()); ctx.lineTo(W + 10, horizonY()); ctx.lineTo(W + 10, H + 10); ctx.lineTo(bx, H + 10); ctx.closePath(); ctx.fill();
   // 흙길: 길목마다 납작한 타원을 이어 그린다 (갈림길에서도 자연스럽게 합쳐진다)
   ctx.fillStyle = nf > 0.5 ? 'rgb(66,56,44)' : 'rgb(174,146,104)'; ctx.beginPath();
-  MAZE.V.forEach(v => { const q = sOf(v.d), X = xOf(v.x, v.d), Y = yOf(v.d); if (X < -60 || X > W + 60) return; ctx.moveTo(X + 21 * q, Y); ctx.ellipse(X, Y, 21 * q, Math.max(6 * q, H * 0.4 * 21 / DU), 0, 0, 6.3); });
+  const ek = endK();
+  MAZE.V.forEach(v => { const q = sOf(v.d), X = xOf(v.x, v.d), Y = yOf(v.d); if (X < -60 || X > W + 60 || (!ek && v.x > FEND - 115 && v.d > 0.6)) return; ctx.moveTo(X + 21 * q, Y); ctx.ellipse(X, Y, 21 * q, Math.max(6 * q, H * 0.4 * 21 / DU), 0, 0, 6.3); });
   ctx.fill();
   if (nf < 0.5) { ctx.fillStyle = 'rgba(255,240,190,.2)';                       // 길 위에 떨어지는 볕
-    MAZE.V.forEach((v, i) => { if (i % 6) return; const q = sOf(v.d), r = (5 + 3 * Math.sin(pn / 1700 + i)) * q; ctx.beginPath(); ctx.ellipse(xOf(v.x, v.d), yOf(v.d), r * 2, r * 0.6, 0, 0, 6.3); ctx.fill(); }); }
+    MAZE.V.forEach((v, i) => { if (i % 6 || (!ek && v.x > FEND - 115 && v.d > 0.6)) return; const q = sOf(v.d), r = (5 + 3 * Math.sin(pn / 1700 + i)) * q; ctx.beginPath(); ctx.ellipse(xOf(v.x, v.d), yOf(v.d), r * 2, r * 0.6, 0, 0, 6.3); ctx.fill(); }); }
   if (mazeT > 60) {                                              // 오래 헤매면 강아지 발자국이 맞는 길을 알려 준다
     ctx.fillStyle = nf > 0.5 ? 'rgba(230,220,200,.5)' : 'rgba(84,58,34,.6)';
-    TRUEPATH.forEach((n, i) => { if (i % 2) return; const v = MAZE.V[n], q = sOf(v.d), X = xOf(v.x, v.d) + (i % 4 ? 4 : -4) * q, Y = yOf(v.d) + (i % 4 ? 2 : -2) * q; if (X < -20 || X > W + 20) return;
+    TRUEPATH.forEach((n, i) => { if (i % 2 || (!ek && MAZE.V[n].x > FEND - 115)) return; const v = MAZE.V[n], q = sOf(v.d), X = xOf(v.x, v.d) + (i % 4 ? 4 : -4) * q, Y = yOf(v.d) + (i % 4 ? 2 : -2) * q; if (X < -20 || X > W + 20) return;
       ctx.beginPath(); ctx.ellipse(X, Y, 2.8 * q, 2 * q, 0, 0, 6.3); for (const [ox, oy] of [[-3, -2.6], [0, -3.8], [3, -2.6]]) { ctx.moveTo(X + (ox + 1.2) * q, Y + oy * q); ctx.arc(X + ox * q, Y + oy * q, 1.2 * q, 0, 6.3); } ctx.fill(); });
   }
   for (const tr of TREES) { if (tr.d >= 0) break; drawTree(tr, nf); }
@@ -4414,7 +4415,7 @@ function frameGohado(pn, dt, t) {
   const cmin = inPast() ? PL + 240 : GX - 590, cmax = inPast() ? PR - 240 : FEND - 120;
   camX += (clamp(me.vx, cmin, cmax) - camX) * (1 - Math.pow(0.02, dt));
   pastK = inPast() ? 1 : 0;
-  if (joined && !forestTold && me.x > FOREST0 - 60) { forestTold = true; toast('갈림길이 있는 숲이에요 · 안개가 피는 곳을 찾아보세요'); }
+  if (joined && !forestTold && me.x > FOREST0 - 60) { forestTold = true; toast('갈림길이 있는 숲이에요 · 안개가 피는 숲길 끝을 찾아보세요'); }
   { const cl = document.getElementById('calmLine'), want = pastK > 0.6 ? '1597년 겨울 · 이순신 장군이 머문 108일' : null;
     if (want && cl.textContent !== want) { cl.dataset.prev = cl.textContent; cl.textContent = want; } else if (!want && cl.dataset.prev && cl.textContent.startsWith('1597')) { cl.textContent = cl.dataset.prev; delete cl.dataset.prev; } }
   const pal = weatherPal(palette(hourNow())), nf = nightF(pal), night = nf > 0.5;
@@ -4432,7 +4433,7 @@ function frameGohado(pn, dt, t) {
   for (const a of all) {
     if (a.tree) { drawTree(a.tree, nf); continue; }
     if (a.find) { drawFind(a.find, nf); continue; }
-    if (a.marker) { drawMarker(FEND, '숲길 끝 · 안개 속으로', pn, nf, true); continue; }
+    if (a.marker) { const k = endK(); if (k > 0) { ctx.save(); ctx.globalAlpha = k; drawMarker(FEND, '숲길 끝 · 안개 속으로', pn, nf, true); ctx.restore(); } continue; }
     if (a.stone) { drawStone(pn, nf); continue; }
     if (a.gboat) { const s = sOf(GBOAT.d), x = xOf(GBOAT.x, GBOAT.d), y = yOf(GBOAT.d); drawBoat(x, y, s, pn, nf, false); continue; }
     drawPerson(a, t, false, night); drawGift(a, pn, night); drawPersonFx(a, pn);
