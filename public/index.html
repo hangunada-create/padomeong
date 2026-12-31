@@ -834,7 +834,7 @@ function drawBeachOld(pal, t, wv, nf, G) {
   // 밀려오는 너울 줄
   ctx.save(); edgePath(t, dE); ctx.lineTo(W + 20, hy); ctx.lineTo(-20, hy); ctx.closePath(); ctx.clip();
   for (let k = 0; k < 6; k++) {
-    const f = ((t / 15000 + k / 6) % 1);
+    const f = ((t / 9500 + k / 6) % 1);
     const y = hy + (yE - hy) * Math.pow(f, 1.7);
     const a = Math.sin(Math.PI * f) * 0.26;
     ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = (1 + f * 4) * U;
@@ -927,21 +927,21 @@ function makeArt() {
   float ZK(){ return R.y/(1.04*U)*3.077; }
   float zV(float v){ return ZK()*log(max(v-.34,.0008)/(1.25*v-.1)); }        // 땅 위 앞뒤 거리(앞쪽이 큼)
   float wob(float x){ return .012*sin(x*.004+wp.x)+.008*sin(x*.011-wp.y); }
-  const float L0=560.;
+  const float L0=1500.;                                 // 마루 사이 간격. 넓을수록 빨리 다가온다(물가에 닿는 박자는 9.5초로 같다)
   // 너울: 물가로 다가오며 높아지고 앞이 가팔라진다. x=높이, y=마루 정도, z=마루 지난 정도(0~1), w=번호
   vec4 swell(float x, float Dd){
     float bend=70.*sin(x*.0021+1.+wt*.00002)+34.*sin(x*.0057+wt*.00006)+150.*(ns(vec2(x*.0034,wt*.00003))-.5);
-    float D=Dd+bend, ph=pow(max(D,0.)/L0,.82)+wt/9500., n=floor(ph+.5), f=ph-n;                  // f<0 : 마루보다 물가 쪽
-    float near=smoothstep(900.,120.,D), w=mix(.30,.15,near);
+    float D=Dd+bend, ph=pow(max(D,0.)/L0,.90)+wt/9500., n=floor(ph+.5), f=ph-n;                  // f<0 : 마루보다 물가 쪽
+    float near=smoothstep(900.,120.,D), w=mix(.15,.070,near);
     float g=f<0.? exp(-f*f/(w*w*mix(.5,.16,near))) : exp(-f*f/(w*w*1.1));
     float a=(.55+.7*ns(vec2(x*.0026+n*7.3,n*3.1)))*(.75+.5*h1(n+.5))*windF;
-    a*=mix(11.,40.,smoothstep(1300.,300.,D))*smoothstep(0.,190.,D);
+    a*=mix(20.,40.,smoothstep(2000.,300.,D))*smoothstep(0.,190.,D);
     a*=smoothstep(5200.,1500.,D)*.8+.2;
-    return vec4(a*g, g, f<0.?1.:clamp(f/.55,0.,1.), n);
+    return vec4(a*g, g, f<0.?1.:clamp(f/.30,0.,1.), n);
   }
   float rip(vec2 q, float far){                         // 잔물결
     vec2 p=q*vec2(.020,.034); float t=wt*.001;
-    float a=ns(p+vec2(t*.5,t*.9))+.55*ns(p*2.3+vec2(-t*.7,t*1.3))+.32*ns(p*5.1+vec2(t*1.1,t*1.8))*far;
+    float a=ns(p+vec2(t*.6,t*1.7))+.55*ns(p*2.3+vec2(-t*.8,t*2.2))+.32*ns(p*5.1+vec2(t*1.2,t*2.6))*far;
     return a*2.6*windF;
   }
   float dent(vec2 q, float c, float th){                 // 밟히고 파인 자리: 움푹한 바닥과 살짝 솟은 테두리
