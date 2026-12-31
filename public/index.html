@@ -337,7 +337,7 @@ const SHIRTS   = ['#f4f1ea', '#ffd9a8', '#bfe3d0', '#c9d8f5', '#f7c6cf', '#e6e0c
 const HAIRS    = ['#2b2320', '#3a2c22', '#54402c', '#1f1f24', '#6b4b33'];
 
 const cv = document.getElementById('sea');
-const ctx = cv.getContext('2d');
+let ctx = cv.getContext('2d');           // 사람을 따로 그려 빛을 입힐 때만 잠깐 다른 종이로 바꾼다(litSprite)
 let W = 0, H = 0, U = 1, lowRes = false;
 function resize() {
   const dpr = lowRes ? 1 : Math.min(window.devicePixelRatio || 1, 2);   // 버벅이면 해상도를 낮춘다
@@ -534,6 +534,7 @@ function drawSky(pal, t, h) {
     ov.addColorStop(0, `rgba(${gv},${gv + 4},${gv + 10},${(cl - 0.5) * 1.2})`); ov.addColorStop(1, `rgba(${gv},${gv + 4},${gv + 10},0)`);
     ctx.fillStyle = ov; ctx.fillRect(0, 0, W, hy);
   }
+  if (ART) { ART.sky(pal, t); return; }
   for (const c of clouds) {
     const cx = ((c.x + t * c.v * (1 + WXF.wind / 5)) % 1.3 - 0.15) * W, cy = c.y * hy, cw = c.w * Math.max(W, 700) * (1 + cl * 0.7);
     // 예전처럼 옅고 길쭉한 구름. 다만 똑같은 타원 넷이 아니라 크기·높이가 제각각인 작은 덩어리를 이어 붙여 가장자리가 울퉁불퉁하게
@@ -580,12 +581,12 @@ function drawFar(pal, t, nf, G) {
   ctx.quadraticCurveTo(cx - 0.66 * bw, hy - 44 * U, cx - 0.52 * bw, hy - 27 * U);
   ctx.quadraticCurveTo(cx - 0.43 * bw, hy - 35 * U, cx - 0.35 * bw, hy - 18 * U);
   ctx.quadraticCurveTo(cx - 0.28 * bw, hy - 14 * U, cx - 0.22 * bw, hy - 5 * U);
-  ctx.lineTo(cx - 0.195 * bw, hy + 1); ctx.closePath(); ctx.fill();
+  ctx.lineTo(cx - 0.195 * bw, hy + 1); ctx.closePath(); ctx.fill(); if (ART) lightLand(pal, nf, cx - 0.9 * bw, cx - 0.195 * bw, 38 * U); ctx.fillStyle = rgb(land);
   // 오른쪽 육지 (북항·해양대 쪽)
   ctx.beginPath(); ctx.moveTo(cx + 0.41 * bw, hy + 1);
   ctx.quadraticCurveTo(cx + 0.48 * bw, hy - 20 * U, cx + 0.57 * bw, hy - 28 * U);
   ctx.quadraticCurveTo(cx + 0.68 * bw, hy - 46 * U, cx + 0.95 * bw, hy - 50 * U);
-  ctx.lineTo(cx + 0.95 * bw, hy + 1); ctx.closePath(); ctx.fill();
+  ctx.lineTo(cx + 0.95 * bw, hy + 1); ctx.closePath(); ctx.fill(); if (ART) lightLand(pal, nf, cx + 0.41 * bw, cx + 0.95 * bw, 50 * U);
   if (nf > 0.05) {                 // 밤: 고하도 해안데크 불빛, 육지의 창문 불빛
     ctx.fillStyle = `rgba(255,214,150,${0.85 * nf})`;
     for (let x = -0.88; x < -0.22; x += 0.013) ctx.fillRect(cx + x * bw, hy - 2.2 * U, 1.6 * U, 1.6 * U);
@@ -633,6 +634,7 @@ function drawFar(pal, t, nf, G) {
     ctx.stroke();
   }
   ctx.restore();
+  if (ART) lightBridge(pal, nf, G);
   if (nf > 0.05) {
     ctx.fillStyle = `rgba(255,240,205,${0.9 * nf})`;             // 상판 가로등
     for (let x = x0; x < x1; x += 0.0125 * bw) ctx.fillRect(x, deckY - 3.2 * U, 1.3 * U, 1.3 * U);
@@ -851,7 +853,7 @@ let artWant = load('pm_art', 'new');                  // 'new' 새 바다 / 'old
 if (artWant.startsWith('slow:') && today9() - (+artWant.slice(5) || 0) >= 7) artWant = 'new';
 let ART = null;
 function makeArt() {
-  const c = document.createElement('canvas'), gl = c.getContext('webgl2', { alpha: false, antialias: false });
+  const c = document.createElement('canvas'), gl = c.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false });
   if (!gl) return null;
   // 휴대폰은 다른 앱을 다녀오면 그래픽 메모리를 빼앗기곤 한다: 그동안은 예전 그림, 잠시 뒤 새로 만든다
   c.addEventListener('webglcontextlost', () => { ART = null; if (SEA.lost++ < 5) setTimeout(function again() { if (document.hidden) return setTimeout(again, 1000); if (artWant === 'new') ART = makeArt(); }, 1200); });
@@ -1001,13 +1003,48 @@ function makeArt() {
     col=sqrt(max(col,0.)); col+=(h2(gl_FragCoord.xy)-.5)*.008;
     o=vec4(col,1.);
   }`;
+  // 하늘: 빛이 스미는 구름과 해 둘레의 빛무리. 투명한 층으로 만들어 별·해·달 위에 얹는다
+  const FSKY = `#version 300 es
+  precision highp float; in vec2 uv; out vec4 o;
+  uniform float A, cover, shade, moon, low, drift, mt; uniform vec2 sun; uniform vec3 sunC, skyT, skyB, grey;
+  float h2(vec2 p){ p=mod(p,512.); p=fract(p*vec2(123.34,345.45)); p+=dot(p,p+34.345); return fract(p.x*p.y); }
+  float ns(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
+  float fbm(vec2 p,int n){ float a=.5,s=0.; for(int i=0;i<n;i++){ s+=a*ns(p); p=mat2(1.6,1.2,-1.2,1.6)*p+3.1; a*=.5; } return s; }
+  float dens(vec2 P,int n){                                   // P: 가로(화면비 반영), 세로(0 수평선 ~ 1 꼭대기)
+    float k=1./(max(P.y,0.)+.30); vec2 q=vec2(P.x*k*.95,k*2.6)+vec2(drift+40.,7.);
+    float w=ns(q*.55+vec2(mt,0.)), d=fbm(q*1.15+w*.9+vec2(0.,mt*.6),n)+(w-.5)*.34;
+    float th=mix(.545,.20,cover); return smoothstep(th,th+.26,d);
+  }
+  void main(){
+    vec2 P=vec2((uv.x-.5)*A,uv.y), S=vec2((sun.x-.5)*A,1.-sun.y);
+    float d=dens(P,5), r=length(P-S); vec2 dir=normalize(S-P+vec2(0.,.0001));
+    dir=normalize(mix(dir,vec2(0.,1.),.35*(1.-low)));
+    float od=0.; for(int i=1;i<=4;i++) od+=dens(P+dir*(.018+.026*float(i)),3);
+    float T=exp(-od*.62), edge=1.-smoothstep(0.,.75,d), ph=.62+.9*exp(-r*2.2)*(edge*.8+.2);
+    vec3 amb=mix(skyB,skyT,.35+.3*uv.y); amb=mix(amb,vec3(dot(amb,vec3(.33))),.25);
+    amb=mix(amb*1.02+.10*(1.-shade*2.),grey*(1.-shade*1.5),cover*.75);
+    vec3 lit=mix(amb,sqrt(clamp(sunC,0.,1.2))*mix(1.02,.98,cover),clamp((T*.95+.10)*ph*mix(1.,.35,cover),0.,1.)*moon);
+    lit*=mix(.80,1.,T)*mix(1.,.93,d*(1.-T));                  // 두꺼운 아랫배는 어둡다
+    lit=mix(lit,skyB,smoothstep(.20,.0,uv.y)*.55);            // 멀수록 하늘빛에 잠긴다
+    float a=d*mix(.93,1.,cover)*mix(1.,.62,clamp(shade*2.,0.,1.)*(1.-cover))*smoothstep(-.02,.13,uv.y);
+    if(cover>.35){                                             // 흐린 날: 빈틈도 옅은 구름막으로 덮고, 구름층에 굽이치는 결을 준다
+      float k=1./(P.y+.30); vec2 q2=vec2(P.x*k*.95,k*2.6)*1.5+vec2(drift*1.4,mt); float bil=fbm(q2+fbm(q2*.7,3)*1.6,5), kc=smoothstep(.35,.9,cover);
+      lit*=mix(1.,.70+.64*bil,kc); lit=mix(lit,grey*(1.1-shade*1.5)*(.86+.36*bil),(1.-a)*kc); a=mix(a,max(a,.90*smoothstep(-.35,.25,uv.y)),kc);
+    }
+    vec3 gl=sunC*mix(vec3(1.),vec3(1.,.62,.45),low)*(exp(-r*2.6)*.20+exp(-r*9.)*mix(.16,.05,low))*(1.-cover);
+    gl+=sunC*low*vec3(1.,.62,.40)*exp(-uv.y*4.5)*exp(-pow((P.x-S.x)*.62,2.))*.34*(1.-cover);
+    gl*=mix(1.,smoothstep(.04,.26,r),low*.95);                // 노을 해 한가운데는 덧칠하지 않아야 붉은빛이 남는다
+    vec3 c=lit*a+gl*(1.-a*.55)*moon; c+=(h2(gl_FragCoord.xy)-.5)*.010*step(.004,a+gl.r);
+    o=vec4(clamp(c,0.,1.),a);
+  }`;
   const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
-  const P = gl.createProgram();
-  try { gl.attachShader(P, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(P, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(P); if (!gl.getProgramParameter(P, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P)); }
+  const link = fs => { const P = gl.createProgram(); gl.attachShader(P, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(P, sh(gl.FRAGMENT_SHADER, fs)); gl.bindAttribLocation(P, 0, 'p'); gl.linkProgram(P); if (!gl.getProgramParameter(P, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P)); return P; };
+  let P, PK;
+  try { P = link(FS); PK = link(FSKY); }
   catch (e) { console.warn('art', e.message); return null; }
   gl.useProgram(P);
   const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const lp = gl.getAttribLocation(P, 'p'); gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 2, gl.FLOAT, false, 0, 0);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   const loc = {}, u = n => n in loc ? loc[n] : (loc[n] = gl.getUniformLocation(P, n));
   const f1 = (n, v) => gl.uniform1f(u(n), v), f3 = (n, v) => gl.uniform3f(u(n), v[0], v[1], v[2]), c3 = (n, v) => f3(n, v.map(x => x / 255));
   // 하늘 그림을 작게 떠서 물에 비출 환경으로 쓴다: 구름·다리 조명·불꽃까지 그대로 비친다
@@ -1015,15 +1052,32 @@ function makeArt() {
   const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  return { draw(pal, t, wv) {
-    const dpr = Math.min(window.devicePixelRatio || 1, lowRes ? 1 : 1.5) * SEA.q, hy = horizonY(), w = Math.max(2, Math.round(W * dpr)), h = Math.max(2, Math.round((H - hy) * dpr));
-    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  const kl = {}, ku = n => n in kl ? kl[n] : (kl[n] = gl.getUniformLocation(PK, n));
+  const kc = document.createElement('canvas'), kx = kc.getContext('2d'); let kAt = -1e9, kKey = '', drift = (now() % 9.5e6) * 9e-6;
+  const size = () => { const dpr = Math.min(window.devicePixelRatio || 1, lowRes ? 1 : 1.5) * SEA.q, w = Math.max(2, Math.round(W * dpr)), h = Math.max(2, Math.round((H - horizonY()) * dpr)); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } return dpr; };
+  return { sky(pal, t) {                               // 구름은 천천히 흐르니 1초에 여덟 번만 새로 그리고, 그사이엔 그려 둔 것을 쓴다
+    const n = performance.now(), hy = horizonY(), key = W + 'x' + H + lowRes + timeMode;
+    if (n - kAt > 120 || n < kAt || key !== kKey) {
+      const dpr = Math.min(size(), 1.1), w = Math.min(c.width, Math.round(W * dpr)), h = Math.min(c.height, Math.round(hy * dpr)), S = sunState(pal), g = 0.72 - 0.16 * WXF.rain;
+      drift += Math.min(1000, kAt < 0 ? 0 : Math.max(0, n - kAt)) * 9e-6 * (1 + WXF.wind / 5); kAt = n; kKey = key;
+      gl.useProgram(PK); gl.viewport(0, 0, w, h);
+      gl.uniform1f(ku('A'), W / hy); gl.uniform1f(ku('cover'), clamp(WXF.cloud + 0.3 * WXF.rain + 0.2 * WXF.snow, 0, 1)); gl.uniform1f(ku('shade'), pal.shade); gl.uniform1f(ku('low'), S.day ? S.low : 0);
+      gl.uniform1f(ku('moon'), S.day ? clamp(S.day * 1.6, 0.25, 1) : 0.5 * (S.moon || 0)); gl.uniform1f(ku('drift'), drift); gl.uniform1f(ku('mt'), (t % 9.5e6) * 4e-6);
+      gl.uniform2f(ku('sun'), S.x, S.day ? S.y / 0.34 : 0.30); gl.uniform3f(ku('sunC'), S.c[0], S.c[1], S.c[2]); gl.uniform3f(ku('grey'), g, g + 0.02, g + 0.045);
+      gl.uniform3f(ku('skyT'), ...pal.skyTop.map(v => v / 255)); gl.uniform3f(ku('skyB'), ...pal.skyBot.map(v => v / 255));
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (kc.width !== w || kc.height !== h) { kc.width = w; kc.height = h; }
+      kx.globalCompositeOperation = 'copy'; kx.drawImage(c, 0, c.height - h, w, h, 0, 0, w, h);
+    }
+    ctx.drawImage(kc, 0, 0, W, hy + 1);
+  }, draw(pal, t, wv) {
+    size(); const hy = horizonY(), w = c.width, h = c.height; gl.useProgram(P);
     ex.drawImage(cv, 0, 0, cv.width, Math.max(1, Math.round(cv.height * 0.34)), 0, 0, 512, 256);
     gl.viewport(0, 0, w, h); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, ec); gl.generateMipmap(gl.TEXTURE_2D);
     const S = sunState(pal);
     gl.uniform2f(u('R'), W, H); f1('U', U); f1('cam', camX); f1('wt', t % 9.5e6); gl.uniform2f(u('wp'), (t * 0.0006) % 6.283185, (t * 0.0009) % 6.283185); f1('T', t % 1e6);
     f1('dE', edgeD(wv.reach)); f1('dB', edgeD(0.12)); f1('wetD', wetD); f1('asp', W / H); f1('shade', pal.shade); f1('starK', pal.stars); f1('windF', clamp(WIND_F, 0.6, 1.7));
-    f1('rush', wv.rush ? 1 : 0); f1('wq', wv.q); f1('ampW', wv.amp); f1('dusk', S.low); f1('cloud', WXF.cloud);
+    f1('rush', wv.rush ? 1 : 0); f1('wq', wv.q); f1('ampW', wv.amp); f1('dusk', S.low); f1('cloud', NO_SUNSET() ? 1 : WXF.cloud);
     c3('seaF', pal.seaFar); c3('seaN', pal.seaNear); c3('sand', pal.sand); c3('skyT', pal.skyTop); c3('skyB', pal.skyBot);
     f3('sunP', [S.x, S.y, 0]); f3('sunC', S.c);
     f1('kN', 1); f1('kD', 1); f1('kR', 1); f1('kS', 1); f1('kE', 1); f1('kT', 1);
@@ -1036,6 +1090,7 @@ function sunState(pal) {                              // 해(또는 달)가 화�
   const h = hourNow(), dim = 1 - 0.55 * WXF.cloud - 0.2 * WXF.rain;
   if (h > 6 && h < 18.75) {
     const f = clamp((h - 11) / 7.3, 0, 1.04), am = clamp((h - 6) / 5, 0, 1), low = h > 11 ? Math.pow(Math.min(f, 1), 2.6) : Math.pow(1 - am, 2), k = clamp((18.75 - h) / 0.6, 0, 1) * clamp((h - 6) / 0.5, 0, 1) * dim;
+    if (NO_SUNSET()) { const g = 0.55 * k; return { x: 0.5, y: 0.02, low: 0, day: k, c: [g, g * 1.02, g * 1.06] }; }   // 흐린 날은 노을빛도, 해 그림자 색도 없다
     return { x: h > 11 ? 0.40 + 0.22 * f : 0.9 - 0.5 * am, y: h > 11 ? 0.34 * (-0.15 + 1.13 * Math.pow(f, 1.3)) : 0.30 - 0.35 * am, low, day: k, c: [1.12 * k, (1.04 - 0.42 * low) * k, (0.92 - 0.66 * low) * k] };
   }
   const k = clamp(pal.stars, 0, 1) * (1 - 0.8 * WXF.cloud);
@@ -1046,7 +1101,7 @@ function artShadows(pal, wv) {
   const S = sunState(pal), dE = edgeD(wv.reach), L = [];
   for (const p of peers.values()) L.push([p.vx, p.vd, 9, p.sit ? 34 : 62]); if (joined) L.push([me.vx, me.vd, 9, me.sit ? 34 : 62]);
   if (npc) L.push([npcVx, NPC.d, 9, 62]);
-  L.push([STALL.x, STALL.d, 58, 58], [KEEPER.x, KEEPER.d, 26, 40]);
+  L.push([STALL.x, STALL.d, 58, 26], [KEEPER.x, KEEPER.d, 26, 40]);
   ctx.save();
   for (const [wx, d, r, h] of L) {
     const s = sOf(d), x = xOf(wx, d), y = yOf(d); if (x < -300 * s || x > W + 300 * s) continue;
@@ -1060,13 +1115,70 @@ function artShadows(pal, wv) {
   }
   ctx.restore();
 }
+/* 섬과 다리에 빛 입히기: 먼 쪽은 안개에 잠기고, 해 쪽 능선은 밝고, 다리 기둥은 한쪽이 그늘진다 */
+function lightLand(pal, nf, x0, x1, top) {              // 바로 앞에서 그린 산 모양(현재 경로) 안에만 칠한다
+  const hy = horizonY(), S = sunState(pal);
+  ctx.save(); ctx.clip();
+  const g = ctx.createLinearGradient(0, hy - top, 0, hy), k = 1 - nf * 0.85;
+  g.addColorStop(0, `rgba(20,44,40,${0.20 * k})`); g.addColorStop(0.45, 'rgba(20,44,40,0)'); g.addColorStop(1, rgb(pal.skyBot, 0.42 * k)); ctx.fillStyle = g; ctx.fillRect(x0, hy - top - 4, x1 - x0, top + 8);
+  if (S.day > 0.05) {
+    const a = 0.10 + 0.12 * S.low, c = `255,${Math.round(236 - 60 * S.low)},${Math.round(200 - 100 * S.low)}`;
+    for (let i = 0, n = Math.ceil((x1 - x0) / (5 * U)); i < n; i++) {        // 숲 덩어리: 자잘한 밝은 갓과 그늘
+      const px = x0 + (i + hash(i * 3.7) * 0.8) * 5 * U, py = hy - hash(i * 9.1) * top * 0.92, r = (2.2 + hash(i * 5.3) * 3.4) * U;
+      if (px < -10 || px > W + 10) continue;
+      ctx.fillStyle = `rgba(16,40,36,${0.13 * S.day})`; ctx.beginPath(); ctx.ellipse(px, py + r * 0.4, r * 1.5, r * 0.7, 0, 0, 6.3); ctx.fill();
+      ctx.fillStyle = `rgba(${c},${a * S.day * 0.8})`; ctx.beginPath(); ctx.ellipse(px - (px - S.x * W > 0 ? 1 : -1) * r * 0.3, py - r * 0.25, r * 1.1, r * 0.45, 0, 0, 6.3); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+function lightBridge(pal, nf, G) {
+  const { bw, hy, cx, deckY, topY } = G, S = sunState(pal), k = S.day * (1 - nf); if (k < 0.05) return;
+  const x0 = cx - 0.40 * bw, x1 = cx + 0.47 * bw, warm = `rgba(255,${Math.round(238 - 70 * S.low)},${Math.round(205 - 110 * S.low)},${0.30 + 0.45 * S.low})`, cool = `rgba(48,62,92,${0.42 * k})`;
+  ctx.save(); ctx.fillStyle = cool; ctx.fillRect(x0, deckY + 0.2 * U, x1 - x0, 1.6 * U);                     // 상판 아랫면 그늘
+  ctx.fillStyle = warm; ctx.fillRect(x0, deckY - 1.5 * U, x1 - x0, 0.7 * U);
+  for (const px of [G.p1, G.p2]) {
+    const d = S.x * W > px ? 1 : -1; ctx.lineJoin = 'round';
+    for (const [col, o] of [[cool, -d], [warm, d]]) {
+      ctx.strokeStyle = col; ctx.lineWidth = 1 * U; ctx.beginPath();
+      ctx.moveTo(px + o * 3.2 * U + o * 0.7 * U, hy); ctx.lineTo(px + o * 7.2 * U, deckY); ctx.lineTo(px + o * 0.6 * U, topY); ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+/* 사람에 빛 입히기: 작은 종이에 따로 그린 뒤, 해 쪽은 밝게 반대쪽은 그늘지게 덧칠하고 테두리에 빛을 두른다 */
+const litC = document.createElement('canvas'), litX = litC.getContext('2d'); let LIT = null;
+function litSprite(x, y, s, half, up, core, fn) {
+  const S = ART ? LITS : null;
+  if (!S || S.day < 0.12 || LIT || x < -half * s || x > W + half * s) { fn(); return; }
+  const m = cv.width / W, bx = Math.floor((x - half * s) * m), by = Math.floor((y - up * s) * m), w = Math.ceil(half * 2 * s * m), h = Math.ceil((up + 22) * s * m);
+  if (w < 4 || h < 4 || w > 2400 || h > 2400) { fn(); return; }
+  if (litC.width < w || litC.height < h) { litC.width = Math.max(litC.width, w); litC.height = Math.max(litC.height, h); }
+  const main = ctx; litX.setTransform(1, 0, 0, 1, 0, 0); litX.globalAlpha = 1; litX.globalCompositeOperation = 'source-over'; litX.clearRect(0, 0, w + 1, h + 1); litX.setTransform(m, 0, 0, m, -bx, -by);
+  litX.save(); ctx = litX; LIT = [];
+  const after = LIT; try { fn(); } finally { ctx = main; LIT = null; litX.restore(); }
+  const d = S.x * W > x ? 1 : -1, k = S.day, c = `255,${Math.round(240 - 70 * S.low)},${Math.round(214 - 110 * S.low)}`;
+  litX.globalCompositeOperation = 'source-atop';
+  let g = litX.createLinearGradient(x - d * core * s, 0, x + d * core * s, 0);
+  g.addColorStop(0, `rgba(34,34,70,${0.34 * k})`); g.addColorStop(0.55, 'rgba(34,34,70,0)'); g.addColorStop(0.62, `rgba(${c},0)`); g.addColorStop(1, `rgba(${c},${(0.26 + 0.24 * S.low) * k})`);
+  litX.fillStyle = g; litX.fillRect(x - half * s, y - up * s, half * 2 * s, (up + 22) * s);
+  g = litX.createLinearGradient(0, y - up * 0.7 * s, 0, y); g.addColorStop(0, `rgba(${c},${0.14 * k})`); g.addColorStop(0.5, 'rgba(60,50,60,0)'); g.addColorStop(1, `rgba(50,40,60,${0.24 * k})`);
+  litX.fillStyle = g; litX.fillRect(x - half * s, y - up * s, half * 2 * s, (up + 22) * s);
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (S.low > 0.12) { ctx.shadowColor = `rgba(${c},${0.85 * k * Math.min(1, S.low * 1.4)})`; ctx.shadowOffsetX = d * 1.3 * s * m; ctx.shadowOffsetY = -1.1 * s * m; ctx.shadowBlur = 2.2 * s * m; }   // 노을을 등진 사람의 빛 테두리
+  ctx.drawImage(litC, 0, 0, w, h, bx, by, w, h); ctx.restore();
+  for (const f of after) f();                          // 이름표처럼 빛을 입히면 안 되는 것
+}
+let LITS = null;
 function drawBeach(pal, t, wv, nf, G) {
   if (!ART) { drawBeachOld(pal, t, wv, nf, G); return; }
+  LITS = sunState(pal);
   ART.draw(pal, t, wv); drawSkywalk(pal, nf, G); artShadows(pal, wv);
 }
 /* 버거우면 셰이더 해상도를 먼저 낮추고, 그래도 끊기면 예전 그림으로 돌아간다. 고치는 중이면 true (화면 전체 해상도는 그대로 둔다) */
 function artGate(ft) {
-  if (!ART || FILM || SCENE !== 'beach' || document.hidden || ft > 3000) return !!ART;
+  if (SCENE !== 'beach') return false;
+  if (!ART || FILM || document.hidden || ft > 3000) return !!ART;
   SEA.slow = ft > 38 ? SEA.slow + Math.min(4, ft / 38) : Math.max(0, SEA.slow - 2);
   if (SEA.slow > 45) {
     SEA.slow = 0;
@@ -1150,11 +1262,16 @@ function umbrella(x, y, s, t, a, pc) {
     ctx.beginPath(); ctx.moveTo(dx, ty + 1 * s + ph * 10 * s); ctx.lineTo(dx, ty + 4 * s + ph * 10 * s); ctx.stroke(); }
 }
 function drawPerson(a, t, inWater, night) {
+  const s = sOf(a.vd), x = xOf(a.vx, a.vd), y = yOf(a.vd), body = () => drawPersonBody(a, t, inWater, night);
+  if (SCENE !== 'beach' || night || a.kite) { body(); return; }
+  drawLongShadow(x, y, s); litSprite(x, y, s, 95, 150, a.sit && !RAINY() ? 44 : 13, body);
+}
+function drawPersonBody(a, t, inWater, night) {
   const s = sOf(a.vd), x = xOf(a.vx, a.vd);
   const rainy = RAINY(), sat = a.sit && !rainy;
   if (x < -90 * s || x > W + 90 * s) return;
   let y = yOf(a.vd);
-  drawLongShadow(x, y, s);
+  if (!LIT) drawLongShadow(x, y, s);
   const pc = PARASOLS[a.color % PARASOLS.length];
   const shirt = SHIRTS[Math.floor(a.seed) % SHIRTS.length], hair = HAIRS[Math.floor(a.seed * 7) % HAIRS.length];
 
@@ -1266,20 +1383,22 @@ function drawPerson(a, t, inWater, night) {
     ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(hx, hy2); ctx.stroke();
     ctx.fillStyle = '#f1cfae'; ctx.beginPath(); ctx.arc(hx, hy2 - 2 * s, 3.6 * s, 0, 6.3); ctx.fill();
   }
-  if (sat) drawBreathPuff(x + 5 * s, y - 46 * s, s, t, a.seed, 1); else drawBreathPuff(x + 9 * s, y - 60 * s, s, t, a.seed, 1);
+  const puff = () => { if (sat) drawBreathPuff(x + 5 * s, y - 46 * s, s, t, a.seed, 1); else drawBreathPuff(x + 9 * s, y - 60 * s, s, t, a.seed, 1); };
+  if (LIT) LIT.push(puff); else puff();
   if (a.kite && !sat) drawKite(a, x, y, s, t, pc);
   if (inWater && HIGH_NOW && !sat) drawAnkleWater(x, yOf(a.vd), s, t, a.seed);
   if (inWater) {       // 발끝에 닿은 물
     ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 2 * s;
     ctx.beginPath(); ctx.ellipse(x, yOf(a.vd) + 1 * s, (sat ? 34 : 17) * s, (sat ? 9 : 5) * s, 0, 0, 6.3); ctx.stroke();
   }
-  if (a.name) {
+  if (a.name) { const tag = () => {
     const ly = y - (sat ? 110 : rainy ? 130 : 104) * s;
     ctx.font = `600 ${Math.max(11, 13 * s)}px system-ui, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,40,60,.45)'; ctx.strokeText(a.name, x, ly);
     ctx.fillStyle = a === me ? '#fff' : 'rgba(255,255,255,.88)'; ctx.fillText(a.name, x, ly);
     if (a === me) myHead = { x, y: ly - 10 * s };
+    }; if (LIT) LIT.push(tag); else tag();
   }
 }
 
@@ -5458,7 +5577,7 @@ function frame(pn) {
   all.sort((a, b) => a.vd - b.vd);
   const night = nf > 0.5;
   for (const a of all) {
-    if (a.stall) { drawStall(t, nf); continue; }
+    if (a.stall) { if (nf > 0.05) drawStall(t, nf); else litSprite(xOf(STALL.x, STALL.d), yOf(STALL.d), sOf(STALL.d), 125, 215, 80, () => drawStall(t, nf)); continue; }
     if (a.castle) { drawCastle(pn, a.ci); continue; }
     if (a.fire) { drawFire(pn, nf); continue; }
     if (a.npc) { drawWalker(pn, t, night); continue; }
