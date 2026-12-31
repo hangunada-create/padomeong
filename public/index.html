@@ -892,9 +892,18 @@ function makeArt() {
     float a=ns(p+vec2(t*.5,t*.9))+.55*ns(p*2.3+vec2(-t*.7,t*1.3))+.32*ns(p*5.1+vec2(t*1.1,t*1.8))*far;
     return a*2.6*windF;
   }
-  float sandH(vec2 q, float k){                         // 바람 무늬 + 발자국 같은 굴곡 + 알갱이
-    float w=fbm(q*.006)*7.; float r=sin(q.y*.135+w+sin(q.x*.011)*1.6);
-    return r*r*r*.55*smoothstep(.35,.62,fbm(q*.0035+7.)) + fbm(q*.03)*3.6 + ns(q*.42)*.55*k + ns(q*1.1)*.40*k;
+  float dent(vec2 q, float c, float th){                 // 밟히고 파인 자리: 움푹한 바닥과 살짝 솟은 테두리
+    vec2 p=q/c, g=floor(p), f=fract(p)-.5; float a=h2(g+c), b=h2(g+c+17.); if(a<th) return 0.;
+    vec2 o=(vec2(b,h2(g+c+31.))-.5)*.34; float t=(b-.5)*1.6; vec2 e=f-o; e=mat2(cos(t),sin(t),-sin(t),cos(t))*e; float r=length(e*vec2(1.,1.55))*(3.1+1.4*b);
+    return (-1.*smoothstep(1.,.15,r)+.42*exp(-pow((r-1.08)*4.2,2.)))*smoothstep(1.75,1.35,r);
+  }
+  float dk=1.;                                          // 파도가 닿는 자리는 자국이 지워져 매끈하다
+  float sandH(vec2 q, float k){                         // 바람 물결 + 밟힌 자국 + 뭉친 덩이 + 알갱이
+    float w=fbm(q*.006)*7., mask=smoothstep(.38,.60,fbm(q*.0035+7.));
+    float ph=q.y*.150+w+sin(q.x*.011)*1.6, c=fract(ph/6.2832), rp=c<.68? c/.68 : (1.-c)/.32;         // 한쪽은 완만하고 한쪽은 가파른 물결
+    rp=smoothstep(0.,1.,rp);
+    float tr=1.-mask*.75;
+    return rp*2.3*mask*(.35+.65*dk) + fbm(q*.03)*4.2 + (dk>.01? (dent(q,52.,.68)*3.4+dent(q+19.,30.,.80)*2.)*tr*dk : 0.) + (ns(q*.20)*1.5+ns(q*.47)*.95)*(.45+.55*tr)*k + ns(q*1.15)*.70*k;
   }
   vec3 envAt(vec3 r, vec3 r0, float x, float lod){
     float v=clamp(.335-max(r.y,0.)*.98,.004,.333), u=clamp(x+(r.x-r0.x)*.42,.01,.99);
@@ -926,6 +935,7 @@ function makeArt() {
     float fw=1./(s*fore);                                                // 한 화소가 덮는 앞뒤 거리
     // ── 모래 ──
     float fade=clamp(s*1.1,0.,1.)*smoothstep(.40,.70,v0);
+    dk=smoothstep(wetD+.03,wetD+.26,d0);
     float eps=1.1/s+.6; vec3 Ns=vec3(0,1,0);
     float wEdge=wetD+wob(wx)+(fbm(vec2(wx*.012,3.))-.5)*.05;
     float wet=smoothstep(wEdge+.018,wEdge-.012,d0)*1.; float damp=smoothstep(wEdge+.16,wEdge-.02,d0)*.35;
@@ -934,11 +944,15 @@ function makeArt() {
     if(!sea || (edge-d0)*.4*R.y/U<2.6){                                   // 모래는 보이는 곳에서만 계산한다
     float shN=sandH(q,fade);
     if(kN>.5){ float hx=sandH(q+vec2(eps,0.),fade), hz=sandH(q+vec2(0.,eps*2.),fade); Ns=normalize(vec3(-(hx-shN)/eps*1.0,1.,-(hz-shN)/(eps*2.)*1.0)); }
-    vec3 al=sand*sand; al*=vec3(1.03,.985,.93)*(.86+.26*fbm(q*.011+3.)); al*=1.-.10*step(.86,h2(floor(q*1.3)))*fade*kN; al=mix(al,al*vec3(1.07,1.0,.9),fbm(q*.004));
+    vec3 al=sand*sand; al*=vec3(1.03,.985,.93)*(.86+.26*fbm(q*.011+3.)); { // 알갱이 하나하나의 색: 밝은 석영, 붉은 장석, 검은 광물, 조개 부스러기
+      vec2 gq=q*1.55; float g=h2(floor(gq)), g3=h2(floor(q*.72)+41.), gf=fade*(1.-.6*wet);
+      al*=1.+(g-.5)*.34*gf; al=mix(al,al*vec3(1.16,.94,.78),step(.80,h2(floor(gq)+9.))*.55*gf); al*=1.-.42*step(.955,g)*gf;
+      al=mix(al,vec3(.86,.80,.72),step(.988,g3)*.70*gf); al=mix(al,vec3(.16,.12,.10),step(.9935,h2(floor(q*.62)+77.))*.55*gf);
+      al*=.93+.14*ns(q*.09+13.); } al=mix(al,al*vec3(1.07,1.0,.9),fbm(q*.004));
     al*=mix(1.,.42,max(wet,damp)*mix(.8,1.,kR));
     vec3 Nw=normalize(mix(Ns,vec3(0,1,0),wet*.86));
     float ndl=max(dot(Nw,L),0.);
-    float relief=kN>.5? clamp(.5+dot(Ns-vec3(0,1,0),vec3(L.x,0.,L.z))*1.9,.0,1.3) : .5;
+    float relief=kN>.5? clamp(.5+dot(Ns-vec3(0,1,0),normalize(vec3(L.x+(L.x<0.?-.35:.35),0.,L.z)))*1.25,.0,1.35) : .5;
     sc=al*(amb*1.05+sun*(.42+.30*ndl+.55*(relief-.5)*(1.-wet*.8)));
     if(kR>.5){ float F=.03+.97*pow(1.-max(dot(Nw,V),0.),5.); F=mix(F,.62,.45);
       vec3 rr=reflect(-V,normalize(Nw+vec3((ns(q*.05)-.5)*.05,0.,(ns(q*.05+9.)-.5)*.07)*kN));
@@ -1062,9 +1076,9 @@ function makeArt() {
     float relief=clamp(.5+dot(N-vec3(0,1,0),vec3(L.x,0.,L.z))*1.5,0.,1.3), ndl=max(dot(N,L),0.), g1=ns(q*vec2(.62,.20)), g2=ns(q*1.2);
     // 재질
     vec3 al;
-    if(past>.5) al=C(205.,187.,146.)*(.84+.32*n1)*(.94+.12*g2);
+    if(past>.5){ al=C(205.,187.,146.)*(.84+.32*n1)*(.94+.12*g2); float g=h2(floor(q*1.55)); al*=1.+(g-.5)*.34*f; al*=1.-.40*step(.96,g)*f; al=mix(al,vec3(.80,.74,.64),step(.99,h2(floor(q*.72)+41.))*.6*f); }
     else { al=mix(C(116.,130.,82.),C(148.,126.,90.),smoothstep(.36,.66,v)); al=mix(al,C(196.,176.,138.),smoothstep(.70,1.,v)*.9);
-      al*=.78+.44*n1; al*=.92+.16*g2*f;
+      al*=.78+.44*n1; al*=.92+.16*g2*f; al*=1.+(h2(floor(q*1.5))-.5)*.26*f;
       float gr=smoothstep(.52,.70,fbm(q*.018+31.))*smoothstep(1.02,.72,v); al=mix(al,C(104.,122.,64.)*(.7+.7*g1),gr*.75);          // 듬성듬성한 풀
       al*=mix(.62,1.,smoothstep(.695,.735,v)); }                                                                                  // 목화 줄 아래 그늘
     vec2 pc=q*vec2(.085,.055), pi=floor(pc), pf=fract(pc)-.5; float ph=h2(pi), pr=.10+.16*h2(pi+7.); vec2 po=(vec2(h2(pi+3.),h2(pi+5.))-.5)*.5;
