@@ -928,8 +928,8 @@ function makeArt() {
     float fore=clamp(.8*(v-.34),.004,.6);
     vec3 V=normalize(vec3(-(x-.5)*asp*.55,fore,sqrt(1.-fore*fore)));
     vec3 L=normalize(vec3((sunP.x-.5)*asp*.52,max((.34-sunP.y)*1.35,.045),-.9)), r0=reflect(-V,vec3(0,1,0));
-    float d0=(v0-.56)/.4, edge=dE+wob(wx), lace0=fbm(q*.035+vec2(0.,wt*.00012));
-    edge+=(ns(vec2(wx*.018,floor(wt/9500.)*3.))-.5)*.035*kD;              // 혀처럼 들쭉날쭉한 물가
+    float d0=(v0-.56)/.4, edge=max(dE,dB+.016)+wob(wx), lace0=fbm(q*.035+vec2(0.,wt*.00012));
+    edge+=(ns(vec2(wx*.018,floor(wt/9500.)*3.))-.5)*mix(.008,.035,smoothstep(.02,.14,dE-dB));              // 혀처럼 들쭉날쭉한 물가
     bool sea=d0<edge;
     vec3 sun=sunC, amb=mix(skyT*skyT,skyB*skyB,.5); amb=mix(vec3(dot(amb,vec3(.3,.5,.2))),amb,.42)*.58+.10;
     float fw=1./(s*fore);                                                // 한 화소가 덮는 앞뒤 거리
@@ -1000,7 +1000,7 @@ function makeArt() {
         br=smoothstep(.52,.93,sw.y+(grain-.5)*.55)*zone*brk;
         float past=sw.z>=1.?0.:(1.-sw.z); br+=past*past*lace*.85*smoothstep(560.,200.,D)*(1.-.0*sw.y)*brk; }
       float ed=(edge-d0)*.4*R.y/U;                                            // 물가에서 몇 칸 안쪽인지
-      float lead=smoothstep(9.,1.5,ed+(grain-.5)*7.), sheet=smoothstep(150.,0.,ed)*lace*mix(.55,1.,rush);
+      float lead=smoothstep(mix(4.,9.,smoothstep(.02,.12,dE-dB)),1.,ed+(grain-.5)*7.), sheet=smoothstep(150.,0.,ed)*lace*mix(.55,1.,rush);
       float fm=clamp(br+lead*mix(.55,1.,max(rush,1.-wq))+sheet,0.,1.);
       vec3 fc=vec3(.93,.96,.97)*(amb*1.1+sun*.62)*(.74+.36*grain);
       col=mix(col,fc,fm*.94);
@@ -1343,7 +1343,7 @@ function sunShafts(pn) {                               // 솔숲 사이로 비�
 }
 function drawBeach(pal, t, wv, nf, G) {
   if (!ART) { drawBeachOld(pal, t, wv, nf, G); return; }
-  LITS = sunState(pal);
+  LITS = sunState(pal); LITPAL = pal; LITNF = nf;
   ART.draw(pal, t, wv); drawSkywalk(pal, nf, G); artShadows(pal, wv);
 }
 /* 버거우면 셰이더 해상도를 먼저 낮추고, 그래도 끊기면 예전 그림으로 돌아간다. 고치는 중이면 true (화면 전체 해상도는 그대로 둔다) */
@@ -5366,21 +5366,22 @@ function ritShow() {
 function ritAdd(k) { const r = ritToday(); r[k]++; save('pm_rit', JSON.stringify(r)); ritShow(); }
 ritShow();
 const feet = [];
-// 파도가 닿는 젖은 모래를 걸으면 저절로 발자국이 남는다. 나뿐 아니라 함께 있는 사람들의 발자국도 각자 화면에 찍힌다
+/* 발자국: 걸은 자리마다 실제로 파인다. 젖은 모래에는 신발 바닥까지 또렷하게, 마른 모래에는 얕고 무르게.
+   파도가 닿으면 물에 메워져 지워지고, 마른 모래의 것은 3분쯤 지나 바람에 묻힌다. 함께 있는 사람의 발자국도 각자 화면에 찍힌다 */
+const FOOT_LIFE = 180000, FOOT_MAX = 220;
 function stampFeet(t, edge, pn) {
   stampOne(me, joined, t, edge, pn);
   for (const p of peers.values()) stampOne(p, true, t, edge, pn);
 }
-function stampOne(e, here, t, edge, pn) {
-  if (!here || e.sit || e.vx == null) { e.lastFoot = null; return; }
-  const wob = wobble(e.vx, t);
-  // 지금 물에 잠기지 않았고, 파도가 막 닿았다 빠진 젖은 모래(wetD: 젖은 자국 윗선) 안쪽이면
-  if (wetD < edge + 0.01 || e.vd < edge + wob - 0.004 || e.vd > wetD + wob) { e.lastFoot = null; return; }   // 파도가 실제로 닿았던 띠 안에서만
-  if (e.lastFoot && Math.hypot(e.vx - e.lastFoot.x, (e.vd - e.lastFoot.d) * 900) < 22) return;
-  e.footN = (e.footN || 0) + 1; const side = e.footN % 2 ? 1 : -1, mine = e === me;
-  feet.push({ x: e.vx + side * 4, d: e.vd + 0.004, side, t0: pn, gone: 0, mine });
-  if (feet.length > 160) feet.splice(feet.findIndex(f => !f.gone) >= 0 ? feet.findIndex(f => !f.gone) : 0, 1);
-  e.lastFoot = { x: e.vx, d: e.vd }; if (mine) sfxStep();
+function stampOne(e, on, t, edge, pn) {
+  if (!on || !(e.walk > 0.02) || e.vd < edge + wobble(e.vx, t) + 0.006) { e.stepX = null; return; }          // 물속에서는 찍히지 않는다
+  if (e.stepX == null) { e.stepX = e.vx; e.stepD = e.vd; return; }
+  const dx = e.vx - e.stepX, dy = (e.vd - e.stepD) * 594, len = Math.hypot(dx, dy); if (len < 18) return;
+  e.stepX = e.vx; e.stepD = e.vd; if (len > 90) return;                                                      // 순간 이동
+  const side = e.stepS = e.stepS === 1 ? -1 : 1, ang = Math.atan2(dy, dx), wet = e.vd < wetD + wobble(e.vx, t) + 0.05;
+  feet.push({ x: e.vx - Math.sin(ang) * side * 4.2, d: e.vd + 0.004 + Math.cos(ang) * side * 4.2 / 594, side, ang, wet, t0: pn, gone: 0, mine: e === me });
+  if (e === me && wet) sfxStep();
+  if (feet.length > FOOT_MAX) { const o = feet.find(f => !f.gone && !f.wet) || feet.find(f => !f.gone); if (o) o.gone = pn; if (feet.length > FOOT_MAX + 40) feet.shift(); }
 }
 function sfxStep() {
   if (!AC || !soundOn || AC.state !== 'running') return;
@@ -5391,17 +5392,33 @@ function sfxStep() {
     f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = 0.22; src.buffer = buf; src.connect(f); f.connect(g); g.connect(fxOut); src.start();
   } catch (e) {}
 }
+function footSprite(dir, side, wet) {                  // 여덟 방향 × 왼발·오른발 × 젖은·마른 모래. 해 쪽 벽은 그늘지고 맞은편 테두리는 밝다
+  return sprite(`foot${dir}${side}${wet ? 'w' : 'd'}`, 34, 22, 3, g => {
+    const S = LITS, lx = S && S.x > 0.5 ? 1 : -1, nt = LITNF > 0.5, low = S ? S.low : 0, a = dir * Math.PI / 4;
+    const sole = (dx, dy, gr) => { g.save(); g.translate(17 + dx, 11 + dy); g.scale(1, 0.5); g.rotate(a); g.beginPath(); g.ellipse(2.8, side * 0.5, 5 + gr, 3.3 + gr, side * 0.12, 0, 6.3); g.ellipse(-4.6, 0, 3.3 + gr, 2.7 + gr, 0, 0, 6.3); g.rect(-4.6, -1.9 - gr * 0.6, 6, 3.8 + gr * 1.2); g.restore(); };
+    const fillOut = (dx, dy, gr, c, blur) => { g.save(); g.filter = blur ? `blur(${blur}px)` : 'none'; g.fillStyle = c; sole(dx, dy, gr); g.fill(); g.restore(); };
+    const hi = nt ? 'rgba(210,214,240,' : `rgba(255,${Math.round(246 - 40 * low)},${Math.round(222 - 90 * low)},`, dk = nt ? 'rgba(14,14,30,' : `rgba(${Math.round(92 - 14 * low)},62,${Math.round(40 + 14 * low)},`;
+    fillOut(-lx * 0.9, 1.0, wet ? 0.9 : 1.7, hi + (nt ? 0.14 : wet ? 0.60 : 0.78) + ')', wet ? 0.3 : 1.2);      // 밀려 올라온 테두리
+    fillOut(lx * 0.5, -0.6, wet ? 0.5 : 1.1, dk + (wet ? 0.30 : 0.13) + ')', wet ? 0 : 1.4);
+    fillOut(0, 0, 0, dk + (wet ? 0.36 : 0.17) + ')', wet ? 0 : 1.4);                                          // 파인 바닥
+    g.save(); sole(0, 0, 0); g.clip(); g.fillStyle = dk + (wet ? 0.36 : 0.17) + ')'; g.fillRect(lx > 0 ? 17 : 0, 0, 17, 22); g.fillRect(0, 0, 34, 9.6);
+    if (wet) { g.translate(17, 11); g.scale(1, 0.5); g.rotate(a); g.strokeStyle = hi + (nt ? 0.12 : 0.34) + ')'; g.lineWidth = 0.8; for (const k of [-5.6, -3.6, 0.4, 2.4, 4.4, 6.2]) { g.beginPath(); g.moveTo(k, -3.6); g.lineTo(k, 3.6); g.stroke(); } }     // 신발 바닥 무늬
+    g.restore();
+    if (!wet) { g.fillStyle = dk + '0.28)'; for (let q = 0; q < 16; q++) g.fillRect(9 + hash(q * 3.3 + dir) * 16, 6 + hash(q * 7.1 + dir) * 10, 0.6, 0.5); }   // 무너져 내린 알갱이
+  });
+}
 function drawFootprints(pn, t, wv) {
   const edge = edgeD(wv.reach); stampFeet(t, edge, pn);
   for (let i = feet.length - 1; i >= 0; i--) {
     const f = feet[i];
-    if (!f.gone && edge + wobble(f.x, t) >= f.d) { f.gone = pn; if (f.mine) ritAdd('foot'); }
-    const a = f.gone ? 1 - (pn - f.gone) / 1200 : clamp((pn - f.t0) / 300, 0.05, 1);
+    if (!f.gone && edge + wobble(f.x, t) >= f.d) { f.gone = pn; f.wash = true; if (f.mine) ritAdd('foot'); }
+    if (!f.gone && !f.wet && f.d < wetD + wobble(f.x, t)) f.wet = true;
+    const g = f.gone ? (pn - f.gone) / (f.wash ? 1500 : 2500) : 0, a = f.gone ? 1 - g : clamp((pn - f.t0) / 160, 0.1, 1) * (f.wet ? 1 : clamp((FOOT_LIFE - (pn - f.t0)) / 60000, 0, 1));
     if (a <= 0) { feet.splice(i, 1); continue; }
     const s = sOf(f.d), x = xOf(f.x, f.d), y = yOf(f.d); if (x < -20 || x > W + 20) continue;
-    ctx.save(); ctx.translate(x, y); ctx.globalAlpha = 0.7 * a; ctx.fillStyle = 'rgba(105,80,55,1)';
-    ctx.beginPath(); ctx.ellipse(0, 0, 6 * s, 2.6 * s, f.side * 0.15, 0, 6.3); ctx.fill();                 // 발뒤꿈치~발바닥
-    ctx.beginPath(); ctx.ellipse(f.side * 1.2 * s, -4.2 * s, 4.4 * s, 1.8 * s, 0, 0, 6.3); ctx.fill();     // 발가락 쪽
+    ctx.save(); ctx.globalAlpha = a * (f.wash ? 0.75 : 1);
+    if (ART && LITS) { const dir = ((Math.round(f.ang / (Math.PI / 4)) % 8) + 8) % 8, k = s * (1 + (f.wash ? g * 0.25 : 0)); ctx.drawImage(footSprite(dir, f.side, f.wet), x - 19 * k, y - 12.3 * k, 38 * k, 24.6 * k); }
+    else { ctx.translate(x, y); ctx.scale(s, s * 0.5); ctx.rotate(f.ang); ctx.fillStyle = f.wet ? 'rgba(105,80,55,.7)' : 'rgba(120,92,60,.36)'; ctx.beginPath(); ctx.ellipse(2.8, 0, 5, 3.3, 0, 0, 6.3); ctx.ellipse(-4.6, 0, 3.3, 2.7, 0, 0, 6.3); ctx.fill(); }
     ctx.restore();
   }
 }
