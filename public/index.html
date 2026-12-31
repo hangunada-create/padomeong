@@ -1460,7 +1460,7 @@ function umbrella(x, y, s, t, a, pc) {
 function drawPerson(a, t, inWater, night) {
   const s = sOf(a.vd), x = xOf(a.vx, a.vd), y = yOf(a.vd), body = () => drawPersonBody(a, t, inWater, night);
   if (night) { body(); return; }
-  if (a.kite && !(a.sit && !RAINY())) drawKite(a, x, y, s, t, PARASOLS[a.color % PARASOLS.length], night);
+  if (a.kite && !a.sit && !RAINY()) drawKite(a, x, y, s, t, PARASOLS[a.color % PARASOLS.length], night);
   drawLongShadow(x, y, s); litSprite(x, y, s, 95, 150, a.sit && !RAINY() ? 44 : 13, body);
 }
 /* ───── 사람 그리기 조각들: 얼굴·머리 결·팔·옷 주름·신발 (x,y는 발끝, s는 크기) ───── */
@@ -1637,7 +1637,7 @@ function drawPersonBody(a, t, inWater, night) {
     y += moving ? -Math.abs(sw) * 2.5 * s : 0;
     ctx.fillStyle = 'rgba(40,30,20,.18)';
     ctx.beginPath(); ctx.ellipse(x, yOf(a.vd) + 2 * s, 15 * s, 5 * s, 0, 0, 6.3); ctx.fill();
-    const waving = !!(a.waveUntil && performance.now() < a.waveUntil), kite = !!a.kite, pose = facing(a, moving, waving); let grip = null; if (kite) pose.side = -1;
+    const waving = !!(a.waveUntil && performance.now() < a.waveUntil), kite = !!a.kite && !RAINY(), pose = facing(a, moving, waving); let grip = null; if (kite) pose.side = -1;
     if (kite && !LIT) drawKite(a, x, y, s, t, pc, night);
     if (a.g === 'f' && !pose.back) longHair(x, y - 62 * s, s, hair, t, a);
     legs(x, y, s, sw, a, pose);
@@ -3146,8 +3146,9 @@ const kiteBtn = document.getElementById('kiteBtn');
 me.kite = false;
 function kiteTick() {
   const windy = WXF.wind >= 6;
-  kiteBtn.classList.toggle('on', joined && windy && !me.sit);
+  kiteBtn.classList.toggle('on', joined && windy && !me.sit && !RAINY());
   kiteBtn.textContent = me.kite ? '연 거두기' : '연 띄우기';
+  if (me.kite && RAINY()) { me.kite = false; toast(WXF.snow > 0.05 ? '눈이 와서 연을 거두고 우산을 폈어요' : '비가 와서 연을 거두고 우산을 폈어요'); }   // 두 손이 모자란다
   if (me.kite && (me.sit || WXF.wind < 5)) { me.kite = false; if (WXF.wind < 5) toast('바람이 잦아들어 연을 거뒀어요'); }
 }
 kiteBtn.addEventListener('click', () => { me.kite = !me.kite; resetStill(); wake(); if (me.kite) toast('연이 바람을 탔어요'); });
