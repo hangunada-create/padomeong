@@ -214,7 +214,7 @@ body.film > :not(#sea) { display: none !important; }   /* #film: 버튼·글을 
 <div id="tools" class="hud">
   <button id="timeBtn" class="chip">지금 시간</button>
   <button id="sndBtn" class="chip">소리 켜짐</button>
-  <div id="sndPanel"><label>소리 크기 <input type="range" id="volWave" min="0" max="100" step="5"></label><button id="sndToggle" class="chip">소리 끄기</button></div>
+  <div id="sndPanel"><label>소리 크기 <input type="range" id="volWave" min="0" max="100" step="5"></label><button id="sndToggle" class="chip">소리 끄기</button><button id="artToggle" class="chip" style="margin-top:6px">그림 가볍게</button></div>
 </div>
 <div id="hint" class="hud">모래사장을 눌러 걸어가 보세요 · 다른 사람을 누르면 손을 흔들어요</div>
 <div id="credit" class="hud"><span id="sndCredit" style="display:none">파도소리 Andrew Holman · 뱃고동 tierrafilm (CC0) · 배 소리 joedeshon, juskiddink (CC BY) · freesound.org · </span>물때 국립해양조사원 예보(목포) · 날씨 기상청</div>
@@ -748,7 +748,7 @@ function edgePath(t, base, yShift = 0) {
   }
 }
 
-function drawBeach(pal, t, wv, nf, G) {
+function drawBeachOld(pal, t, wv, nf, G) {
   const hy = horizonY();
   const dE = edgeD(wv.reach);
   // 모래
@@ -840,6 +840,240 @@ function drawBeach(pal, t, wv, nf, G) {
   edgePath(t, dE); ctx.strokeStyle = `rgba(255,255,255,${fa})`; ctx.lineWidth = 5 * U; ctx.stroke();
   edgePath(t, dE, -9 * U); ctx.setLineDash([16 * U, 14 * U]);
   ctx.strokeStyle = `rgba(255,255,255,${fa * 0.5})`; ctx.lineWidth = 2.5 * U; ctx.stroke(); ctx.setLineDash([]);
+}
+
+/* ───────── 새 바다: 바다와 모래를 WebGL2 셰이더로 그린다 (하늘·다리·사람은 원래 그림) ─────────
+   셰이더를 못 쓰거나 버거운 기기에서는 drawBeachOld(예전 그림)로 저절로 돌아간다. */
+const FILM = /film/.test(location.hash) && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const SEA = { q: 1, slow: 0, tooSlow: 0, last: 0, lost: 0 };
+const today9 = () => Math.floor((Date.now() + 9 * 3600e3) / 864e5);
+let artWant = load('pm_art', 'new');                  // 'new' 새 바다 / 'old' 내가 고른 가벼운 그림 / 'slow:날짜' 버거워서 저절로 바뀜(7일 뒤 다시 시도)
+if (artWant.startsWith('slow:') && today9() - (+artWant.slice(5) || 0) >= 7) artWant = 'new';
+let ART = null;
+function makeArt() {
+  const c = document.createElement('canvas'), gl = c.getContext('webgl2', { alpha: false, antialias: false });
+  if (!gl) return null;
+  // 휴대폰은 다른 앱을 다녀오면 그래픽 메모리를 빼앗기곤 한다: 그동안은 예전 그림, 잠시 뒤 새로 만든다
+  c.addEventListener('webglcontextlost', () => { ART = null; if (SEA.lost++ < 5) setTimeout(function again() { if (document.hidden) return setTimeout(again, 1000); if (artWant === 'new') ART = makeArt(); }, 1200); });
+  const VS = `#version 300 es
+  in vec2 p; out vec2 uv; void main(){ uv = p*.5+.5; gl_Position = vec4(p,0.,1.); }`;
+  const FS = `#version 300 es
+  precision highp float; in vec2 uv; out vec4 o;
+  uniform vec2 R, wp; uniform float U, cam, T, wt, dE, dB, wetD, asp, shade, starK, windF, rush, wq, ampW, dusk, cloud;
+  uniform vec3 seaF, seaN, sand, sunP, sunC, skyT, skyB; uniform sampler2D env;
+  uniform float kN, kD, kR, kS, kE, kT;
+  float h1(float n){ return fract(sin(n*127.1+311.7)*43758.5453); }
+  float h2(vec2 p){ p=mod(p,512.); p=fract(p*vec2(123.34,345.45)); p+=dot(p,p+34.345); return fract(p.x*p.y); }
+  float ns(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+    return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
+  float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*ns(p); p=mat2(1.6,1.2,-1.2,1.6)*p+3.1; a*=.5; } return s; }
+  // 게임의 화면 좌표와 똑같이: v=세로(0 위,1 아래), 깊이 d, 크기 s
+  float vOf(float d){ return .56+.4*d; }
+  float sV(float v){ return 1.3*U*(1.25*v-.1); }
+  float ZK(){ return R.y/(1.04*U)*3.077; }
+  float zV(float v){ return ZK()*log(max(v-.34,.0008)/(1.25*v-.1)); }        // 땅 위 앞뒤 거리(앞쪽이 큼)
+  float wob(float x){ return .012*sin(x*.004+wp.x)+.008*sin(x*.011-wp.y); }
+  const float L0=560.;
+  // 너울: 물가로 다가오며 높아지고 앞이 가팔라진다. x=높이, y=마루 정도, z=마루 지난 정도(0~1), w=번호
+  vec4 swell(float x, float Dd){
+    float bend=70.*sin(x*.0021+1.+wt*.00002)+34.*sin(x*.0057+wt*.00006)+150.*(ns(vec2(x*.0034,wt*.00003))-.5);
+    float D=Dd+bend, ph=pow(max(D,0.)/L0,.82)+wt/9500., n=floor(ph+.5), f=ph-n;                  // f<0 : 마루보다 물가 쪽
+    float near=smoothstep(900.,120.,D), w=mix(.30,.15,near);
+    float g=f<0.? exp(-f*f/(w*w*mix(.5,.16,near))) : exp(-f*f/(w*w*1.1));
+    float a=(.55+.7*ns(vec2(x*.0026+n*7.3,n*3.1)))*(.75+.5*h1(n+.5))*windF;
+    a*=mix(11.,40.,smoothstep(1300.,300.,D))*smoothstep(0.,190.,D);
+    a*=smoothstep(5200.,1500.,D)*.8+.2;
+    return vec4(a*g, g, f<0.?1.:clamp(f/.55,0.,1.), n);
+  }
+  float rip(vec2 q, float far){                         // 잔물결
+    vec2 p=q*vec2(.020,.034); float t=wt*.001;
+    float a=ns(p+vec2(t*.5,t*.9))+.55*ns(p*2.3+vec2(-t*.7,t*1.3))+.32*ns(p*5.1+vec2(t*1.1,t*1.8))*far;
+    return a*2.6*windF;
+  }
+  float sandH(vec2 q, float k){                         // 바람 무늬 + 발자국 같은 굴곡 + 알갱이
+    float w=fbm(q*.006)*7.; float r=sin(q.y*.135+w+sin(q.x*.011)*1.6);
+    return r*r*r*.55*smoothstep(.35,.62,fbm(q*.0035+7.)) + fbm(q*.03)*3.6 + ns(q*.42)*.55*k + ns(q*1.1)*.40*k;
+  }
+  vec3 envAt(vec3 r, vec3 r0, float x, float lod){
+    float v=clamp(.335-max(r.y,0.)*.98,.004,.333), u=clamp(x+(r.x-r0.x)*.42,.01,.99);
+    vec3 e=textureLod(env,vec2(u,v/.34),lod).rgb; e*=e;                   // 대략 선형으로
+    float up=smoothstep(.30,.75,r.y); return mix(e,skyT*skyT,up*.6);
+  }
+  float ggx(float nh, float r){ float a=r*r, d=nh*nh*(a*a-1.)+1.; return a*a/(3.1416*d*d); }
+  vec3 aces(vec3 x){ return clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.); }
+  void main(){
+    float x=uv.x, v=.34+(1.-uv.y)*.66; vec2 px=1./R;
+    float vb=vOf(dB), zb=zV(vb);
+    // 솟은 물결: 앞에 있는 마루가 뒤를 가리도록 가까운 쪽부터 찾는다
+    float v0=v, H0=0.;
+    if(kD>.5 && v<vb+.05){
+      float up=62.*windF*sV(v)/R.y*1.25, stp=up/14., pv=v+up, pe=up;
+      for(int i=1;i<=14;i++){ float q=v+up-stp*float(i), s=sV(q), h=swell(cam+(x-.5)*R.x/s,zb-zV(q)).x, e=q-h*s/R.y-v;
+        if(e<=0.){ float a=pv,b=q; for(int k=0;k<4;k++){ float m=.5*(a+b), sm=sV(m); if(m-swell(cam+(x-.5)*R.x/sm,zb-zV(m)).x*sm/R.y-v<=0.) b=m; else a=m; } v0=b; break; }
+        pv=q; pe=e; }
+    }
+    float s=sV(v0), wx=cam+(x-.5)*R.x/s, z=zV(v0), D=zb-z;
+    vec2 q=vec2(wx,z);
+    float fore=clamp(.8*(v-.34),.004,.6);
+    vec3 V=normalize(vec3(-(x-.5)*asp*.55,fore,sqrt(1.-fore*fore)));
+    vec3 L=normalize(vec3((sunP.x-.5)*asp*.52,max((.34-sunP.y)*1.35,.045),-.9)), r0=reflect(-V,vec3(0,1,0));
+    float d0=(v0-.56)/.4, edge=dE+wob(wx), lace0=fbm(q*.035+vec2(0.,wt*.00012));
+    edge+=(ns(vec2(wx*.018,floor(wt/9500.)*3.))-.5)*.035*kD;              // 혀처럼 들쭉날쭉한 물가
+    bool sea=d0<edge;
+    vec3 sun=sunC, amb=mix(skyT*skyT,skyB*skyB,.5); amb=mix(vec3(dot(amb,vec3(.3,.5,.2))),amb,.42)*.58+.10;
+    float fw=1./(s*fore);                                                // 한 화소가 덮는 앞뒤 거리
+    // ── 모래 ──
+    float fade=clamp(s*1.1,0.,1.)*smoothstep(.40,.70,v0);
+    float eps=1.1/s+.6; vec3 Ns=vec3(0,1,0);
+    float wEdge=wetD+wob(wx)+(fbm(vec2(wx*.012,3.))-.5)*.05;
+    float wet=smoothstep(wEdge+.018,wEdge-.012,d0)*1.; float damp=smoothstep(wEdge+.16,wEdge-.02,d0)*.35;
+    float mirror=wet*smoothstep(edge+.34,edge+.0,d0);                    // 물가에 가까울수록 물기가 남아 있다
+    vec3 sc=vec3(0.);
+    if(!sea || (edge-d0)*.4*R.y/U<2.6){                                   // 모래는 보이는 곳에서만 계산한다
+    float shN=sandH(q,fade);
+    if(kN>.5){ float hx=sandH(q+vec2(eps,0.),fade), hz=sandH(q+vec2(0.,eps*2.),fade); Ns=normalize(vec3(-(hx-shN)/eps*1.0,1.,-(hz-shN)/(eps*2.)*1.0)); }
+    vec3 al=sand*sand; al*=vec3(1.03,.985,.93)*(.86+.26*fbm(q*.011+3.)); al*=1.-.10*step(.86,h2(floor(q*1.3)))*fade*kN; al=mix(al,al*vec3(1.07,1.0,.9),fbm(q*.004));
+    al*=mix(1.,.42,max(wet,damp)*mix(.8,1.,kR));
+    vec3 Nw=normalize(mix(Ns,vec3(0,1,0),wet*.86));
+    float ndl=max(dot(Nw,L),0.);
+    float relief=kN>.5? clamp(.5+dot(Ns-vec3(0,1,0),vec3(L.x,0.,L.z))*1.9,.0,1.3) : .5;
+    sc=al*(amb*1.05+sun*(.42+.30*ndl+.55*(relief-.5)*(1.-wet*.8)));
+    if(kR>.5){ float F=.03+.97*pow(1.-max(dot(Nw,V),0.),5.); F=mix(F,.62,.45);
+      vec3 rr=reflect(-V,normalize(Nw+vec3((ns(q*.05)-.5)*.05,0.,(ns(q*.05+9.)-.5)*.07)*kN));
+      vec3 e=kE>.5? envAt(rr,r0,x,1.6+2.2*(1.-mirror)) : mix(skyT*skyT,skyB*skyB,.6);
+      sc=mix(sc,e*mix(1.,1.35,shade*2.),F*mirror*.88);
+      sc+=sun*vec3(1.,.90,.72)*min(ggx(max(dot(normalize(L+V),normalize(Nw+vec3((ns(q*.03)-.5)*.10,0.,0.))),0.),.34)*.05,.55)*mirror;
+      sc+=sun*step(.9965,h2(floor(q*.9)+floor(vec2(cam*.07))))*.7*(1.-wet)*fade*(1.-shade*1.6);   // 마른 모래 반짝임
+    }
+    }
+    vec3 col=sc;
+    if(sea){
+      vec4 sw=kD>.5? swell(wx,D) : vec4(0.,0.,1.,0.);
+      float far=smoothstep(4200.,300.,D), e1=mix(9.,2.4,smoothstep(1800.,0.,D));
+      float hh=(kD>.5?swell(wx,D).x:0.), rk=mix(.55,1.,far);
+      float gx=0., gz=0.;
+      if(kD>.5){ gx=(swell(wx+e1,D).x-hh)/e1; gz=(swell(wx,D-e1).x-hh)/e1; }
+      if(kN>.5){ float b=rip(q,far); gx+=(rip(q+vec2(e1,0.),far)-b)/e1*rk; gz+=(rip(q+vec2(0.,e1),far)-b)/e1*rk; }
+      float calm=smoothstep(-10.,90.,D); gx*=calm; gz*=calm;
+      vec3 N=normalize(vec3(-gx*1.15,1.,-gz*1.15));
+      float nv=max(dot(N,V),.0), F=.02+.98*pow(1.-nv,5.); F=F/(1.+F*mix(1.25,.5,smoothstep(.10,.02,L.y)));
+      vec3 rr=reflect(-V,N); rr.y=abs(rr.y)+mix(.13,.05,far);
+      vec3 sky=kE>.5? envAt(rr,r0,x,mix(3.0,1.2,smoothstep(3000.,200.,D))) : mix(skyB*skyB,skyT*skyT,.45);
+      sky=mix(sky,vec3(dot(sky,vec3(.3,.5,.2))),shade*.5)*mix(1.,1.2,shade*2.);
+      // 물속: 얕을수록 모래가 비치고, 깊을수록 바다색
+      float dep=max(D+30.,0.)*.0042+hh*.012, tr=exp(-dep*2.6);
+      vec3 deep=mix(seaN*seaN*vec3(.62,.95,1.),seaF*seaF*vec3(.55,.92,1.),smoothstep(60.,1700.,D)), body=deep*(amb*.95+sun*.62);
+      vec3 bed=sand*sand*vec3(.62,.70,.62)*(amb+sun*.5);
+      vec3 w=mix(body,bed,tr*.82);
+      if(kS>.5){ float back=max(-L.z,0.)*(1.-shade*1.5), thin=pow(sw.y,1.6)*smoothstep(1200.,140.,D)*smoothstep(0.,120.,D);
+        float face=smoothstep(-.02,.35,-gz)+.25; w+=vec3(.05,.50,.40)*(sun*.75+amb*.25)*thin*back*face*.95; }
+      col=mix(w,sky,F);
+      vec3 hv=normalize(L+V); float rg=mix(.30,.16,far);                     // 해·달 아래 빛길
+      float ax=(-(x-.5)*.55+-(sunP.x-.5)*-.52*-1.)*0.; vec3 M=normalize(V+L); float dx=M.x-N.x*1.0, dz=M.z-N.z;
+      float wid=mix(.055,.10,smoothstep(2600.,0.,D)), path=exp(-dx*dx/(wid*wid))*exp(-pow(max(abs(dz)-.10,0.)/.22,2.));
+      float t1=ns(vec2(wx*.045,z*.018)+vec2(wt*.0011,-wt*.0019)), t2=ns(vec2(wx*.11,z*.03)+vec2(-wt*.0017,wt*.0023));
+      float tw=smoothstep(.50,.80,t1*.6+t2*.5); tw=mix(.42,tw,smoothstep(.9,.25,fw*.018));
+      col+=sun*vec3(1.,.93,.82)*path*(tw*1.5+.10)*mix(1.,.3,cloud)*(.35+.65*smoothstep(.55,.08,L.y))*kR;
+      // 거품: 부서지는 마루, 뒤로 끌리는 레이스, 물가의 얇은 막
+      vec2 fq=vec2(wx,z*.42); float af=smoothstep(1.3,.25,fw*.42*.05), af2=smoothstep(1.3,.25,fw*.42*.12);
+      float lc=1.-abs(2.*ns(fq*.05+vec2(0.,wt*.0002)+fbm(fq*.018)*1.8)-1.), lc2=1.-abs(2.*ns(fq*.12+fbm(fq*.045)*2.2)-1.);
+      float lace=mix(.16,smoothstep(.72,.97,lc),af)*.8+mix(.10,smoothstep(.76,.98,lc2),af2)*.5, grain=mix(.5,fbm(fq*.11+vec2(wt*.0003,0.)),af2);
+      float br=0.;
+      if(kD>.5){ float zone=smoothstep(430.,210.,D)*smoothstep(-20.,60.,D);
+        float brk=smoothstep(.30,.62,ns(vec2(wx*.0032+sw.w*5.1,sw.w))+.18*zone);
+        br=smoothstep(.52,.93,sw.y+(grain-.5)*.55)*zone*brk;
+        float past=sw.z>=1.?0.:(1.-sw.z); br+=past*past*lace*.85*smoothstep(560.,200.,D)*(1.-.0*sw.y)*brk; }
+      float ed=(edge-d0)*.4*R.y/U;                                            // 물가에서 몇 칸 안쪽인지
+      float lead=smoothstep(9.,1.5,ed+(grain-.5)*7.), sheet=smoothstep(150.,0.,ed)*lace*mix(.55,1.,rush);
+      float fm=clamp(br+lead*mix(.55,1.,max(rush,1.-wq))+sheet,0.,1.);
+      vec3 fc=vec3(.93,.96,.97)*(amb*1.1+sun*.62)*(.74+.36*grain);
+      col=mix(col,fc,fm*.94);
+      col=mix(col,sc,smoothstep(2.5,0.,ed)*.35);
+    } else {
+      // 물러난 뒤 모래에 남은 거품
+      float top=vOf(0.); float ro=(-.44+0.)*0.; float dd=(d0-edge)*.4*R.y/U;
+      float lc=1.-abs(2.*ns(q*.07+fbm(q*.03)*1.5)-1.); float left=smoothstep(.84,.99,lc)*wet*smoothstep(120.,0.,dd)*(1.-rush)*pow(1.-wq,1.3);
+      col=mix(col,vec3(.95)*(amb+sun*.6),left*.75);
+      col*=1.-.22*exp(-dd*.22)*kD;                                              // 물막 앞 가장자리의 얇은 그늘
+    }
+    float hz=smoothstep(.385,.34,v); col=mix(col,(skyB*skyB)*mix(1.,.55,shade*2.),hz*.30*(sea?1.:0.));   // 먼 물안개
+    if(kT>.5) col=mix(col,aces(col*.92),.75); else col=min(col,1.);
+    col=sqrt(max(col,0.)); col+=(h2(gl_FragCoord.xy)-.5)*.008;
+    o=vec4(col,1.);
+  }`;
+  const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+  const P = gl.createProgram();
+  try { gl.attachShader(P, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(P, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(P); if (!gl.getProgramParameter(P, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P)); }
+  catch (e) { console.warn('art', e.message); return null; }
+  gl.useProgram(P);
+  const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const lp = gl.getAttribLocation(P, 'p'); gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 2, gl.FLOAT, false, 0, 0);
+  const loc = {}, u = n => n in loc ? loc[n] : (loc[n] = gl.getUniformLocation(P, n));
+  const f1 = (n, v) => gl.uniform1f(u(n), v), f3 = (n, v) => gl.uniform3f(u(n), v[0], v[1], v[2]), c3 = (n, v) => f3(n, v.map(x => x / 255));
+  // 하늘 그림을 작게 떠서 물에 비출 환경으로 쓴다: 구름·다리 조명·불꽃까지 그대로 비친다
+  const ec = document.createElement('canvas'); ec.width = 512; ec.height = 256; const ex = ec.getContext('2d');
+  const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  return { draw(pal, t, wv) {
+    const dpr = Math.min(window.devicePixelRatio || 1, lowRes ? 1 : 1.5) * SEA.q, hy = horizonY(), w = Math.max(2, Math.round(W * dpr)), h = Math.max(2, Math.round((H - hy) * dpr));
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    ex.drawImage(cv, 0, 0, cv.width, Math.max(1, Math.round(cv.height * 0.34)), 0, 0, 512, 256);
+    gl.viewport(0, 0, w, h); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, ec); gl.generateMipmap(gl.TEXTURE_2D);
+    const S = sunState(pal);
+    gl.uniform2f(u('R'), W, H); f1('U', U); f1('cam', camX); f1('wt', t % 9.5e6); gl.uniform2f(u('wp'), (t * 0.0006) % 6.283185, (t * 0.0009) % 6.283185); f1('T', t % 1e6);
+    f1('dE', edgeD(wv.reach)); f1('dB', edgeD(0.12)); f1('wetD', wetD); f1('asp', W / H); f1('shade', pal.shade); f1('starK', pal.stars); f1('windF', clamp(WIND_F, 0.6, 1.7));
+    f1('rush', wv.rush ? 1 : 0); f1('wq', wv.q); f1('ampW', wv.amp); f1('dusk', S.low); f1('cloud', WXF.cloud);
+    c3('seaF', pal.seaFar); c3('seaN', pal.seaNear); c3('sand', pal.sand); c3('skyT', pal.skyTop); c3('skyB', pal.skyBot);
+    f3('sunP', [S.x, S.y, 0]); f3('sunC', S.c);
+    f1('kN', 1); f1('kD', 1); f1('kR', 1); f1('kS', 1); f1('kE', 1); f1('kT', 1);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    ctx.drawImage(c, 0, hy, W, H - hy);
+  } };
+}
+if (artWant === 'new') ART = makeArt();
+function sunState(pal) {                              // 해(또는 달)가 화면 어디에 있고 빛이 어떤 색인지
+  const h = hourNow(), dim = 1 - 0.55 * WXF.cloud - 0.2 * WXF.rain;
+  if (h > 6 && h < 18.75) {
+    const f = clamp((h - 11) / 7.3, 0, 1.04), am = clamp((h - 6) / 5, 0, 1), low = h > 11 ? Math.pow(Math.min(f, 1), 2.6) : Math.pow(1 - am, 2), k = clamp((18.75 - h) / 0.6, 0, 1) * clamp((h - 6) / 0.5, 0, 1) * dim;
+    return { x: h > 11 ? 0.40 + 0.22 * f : 0.9 - 0.5 * am, y: h > 11 ? 0.34 * (-0.15 + 1.13 * Math.pow(f, 1.3)) : 0.30 - 0.35 * am, low, day: k, c: [1.12 * k, (1.04 - 0.42 * low) * k, (0.92 - 0.66 * low) * k] };
+  }
+  const k = clamp(pal.stars, 0, 1) * (1 - 0.8 * WXF.cloud);
+  return { x: 0.30, y: 0.10, low: 0, day: 0, moon: k, c: [0.34 * k + 0.10, 0.38 * k + 0.12, 0.50 * k + 0.17] };
+}
+/* 붙어 보이게: 발밑 그늘(AO)과 해 반대쪽으로 늘어지는 그림자 */
+function artShadows(pal, wv) {
+  const S = sunState(pal), dE = edgeD(wv.reach), L = [];
+  for (const p of peers.values()) L.push([p.vx, p.vd, 9, p.sit ? 34 : 62]); if (joined) L.push([me.vx, me.vd, 9, me.sit ? 34 : 62]);
+  if (npc) L.push([npcVx, NPC.d, 9, 62]);
+  L.push([STALL.x, STALL.d, 58, 58], [KEEPER.x, KEEPER.d, 26, 40]);
+  ctx.save();
+  for (const [wx, d, r, h] of L) {
+    const s = sOf(d), x = xOf(wx, d), y = yOf(d); if (x < -300 * s || x > W + 300 * s) continue;
+    if (S.day > 0.05) {
+      const el = Math.max((0.34 - S.y) * 1.6, 0.16), len = Math.min(h / el * 0.42, h * 2.0) * s, dx = -(S.x - x / W) * 1.1 * len * 1.3, a = 0.30 * S.day;
+      const g = ctx.createLinearGradient(x, y, x + dx, y + len); g.addColorStop(0, `rgba(40,30,40,${a})`); g.addColorStop(0.55, `rgba(40,30,40,${a * 0.5})`); g.addColorStop(1, 'rgba(40,30,40,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x - r * s, y); ctx.lineTo(x + r * s, y); ctx.lineTo(x + dx + r * 1.5 * s, y + len); ctx.quadraticCurveTo(x + dx, y + len * 1.12, x + dx - r * 1.5 * s, y + len); ctx.closePath(); ctx.fill();
+    }
+    ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.34); const ao = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 2.1 * s);
+    ao.addColorStop(0, 'rgba(30,22,26,.46)'); ao.addColorStop(0.45, 'rgba(30,22,26,.22)'); ao.addColorStop(1, 'rgba(30,22,26,0)'); ctx.fillStyle = ao; ctx.beginPath(); ctx.arc(0, 0, r * 2.1 * s, 0, 6.3); ctx.fill(); ctx.restore();
+  }
+  ctx.restore();
+}
+function drawBeach(pal, t, wv, nf, G) {
+  if (!ART) { drawBeachOld(pal, t, wv, nf, G); return; }
+  ART.draw(pal, t, wv); drawSkywalk(pal, nf, G); artShadows(pal, wv);
+}
+/* 버거우면 셰이더 해상도를 먼저 낮추고, 그래도 끊기면 예전 그림으로 돌아간다. 고치는 중이면 true (화면 전체 해상도는 그대로 둔다) */
+function artGate(ft) {
+  if (!ART || FILM || SCENE !== 'beach' || document.hidden || ft > 3000) return !!ART;
+  SEA.slow = ft > 38 ? SEA.slow + Math.min(4, ft / 38) : Math.max(0, SEA.slow - 2);
+  if (SEA.slow > 45) {
+    SEA.slow = 0;
+    if (SEA.q > 0.45) SEA.q *= 0.75;
+    else if (++SEA.tooSlow >= 2) { ART = null; artWant = 'slow:' + today9(); save('pm_art', artWant); artLabel(); }
+  }
+  return true;
 }
 
 function drawWrack(pal) {
@@ -5160,7 +5394,8 @@ let last = performance.now();
 let lastDraw = 0, slowAcc = 0;
 function frameGate(pn) {
   const ft = pn - lastDraw; lastDraw = pn;
-  if (!lowRes && ft < 500) { slowAcc = ft > 28 ? slowAcc + 1 : Math.max(0, slowAcc - 2); if (slowAcc > 120) { lowRes = true; resize(); } }
+  if (artGate(ft)) return true;                      // 새 바다를 그리는 동안은 셰이더 쪽에서 먼저 조절한다
+  if (!lowRes && !FILM && ft < 500) { slowAcc = ft > 28 ? slowAcc + 1 : Math.max(0, slowAcc - 2); if (slowAcc > 120) { lowRes = true; resize(); } }
   return true;
 }
 function frame(pn) {
@@ -5564,6 +5799,15 @@ sndToggle.addEventListener('click', () => { soundOn = !soundOn; sndLabel(); star
 volWaveEl.addEventListener('input', () => { volWave = volWaveEl.value / 100; save('pm_vol', String(volWave)); if (fxOut && soundOn) fxOut.gain.value = volWave; });
 volWaveEl.addEventListener('change', () => { if (volWave > 0) boom(0.25, 1600, 0.35); });   // 놓으면 효과음 한 번
 
+// 그림 고르기: 새 바다 ↔ 가벼운 그림(예전 그림). 느린 휴대폰이나 배터리를 아끼고 싶을 때
+const artToggle = document.getElementById('artToggle');
+function artLabel() { artToggle.textContent = ART ? '그림 가볍게' : '그림 자세하게'; }
+artToggle.addEventListener('click', () => {
+  if (ART) { ART = null; artWant = 'old'; }
+  else { artWant = 'new'; SEA.q = 1; SEA.slow = SEA.tooSlow = 0; ART = makeArt(); if (!ART) { artWant = 'old'; toast('이 기기에서는 자세한 그림을 그릴 수 없어요'); } }
+  save('pm_art', artWant); artLabel();
+});
+artLabel();
 timeBtn.addEventListener('click', () => { timeMode = (timeMode + 1) % TIME_MODES.length; timeBtn.textContent = TIME_MODES[timeMode][0]; });
 
 /* ───────── 입장 ───────── */
@@ -5579,6 +5823,7 @@ const sw = document.getElementById('swatches'), nick = document.getElementById('
    pm_name / pm_color / pm_gender / pm_seat / pm_neck / pm_hat…   내 모습 (pm_hat: 빨간 털모자 쓰는 중 '1')
    pm_past     (잠깐 쓰던 지름길 기록, 이제 안 씀)
    pm_lantern  마지막으로 등을 띄운 밤(날짜)
+   pm_art      바다 그림 ('new' 자세한 그림, 'old' 내가 고른 가벼운 그림, 'slow:날짜' 느려서 저절로 바뀐 날)
    pm_vol      전체 소리 크기(0~1, 파도+효과음)   (pm_volwave: 예전 파도 소리 크기, 이제 안 씀)
    그 밖: pm_week, pm_walker, pm_storm, pm_shells, pm_rit, pm_photos, pm_oldday, pm_map, pm_glass, pm_fw(한 발 시절, 안 씀), pm_fw5, pm_constel, pm_cardhung, pm_inst, pm_neckmade, pm_test */
 function load(k, f) { try { const v = localStorage.getItem(k); return v === null ? f : v; } catch (e) { return f; } }
