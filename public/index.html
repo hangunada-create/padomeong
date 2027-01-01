@@ -373,10 +373,10 @@ let WIND_F = 1;                        // 바람이 세면 파도가 커진다
 function waveAt(t) {
   const n = Math.floor(t / WAVE_T), p = t / WAVE_T - n;
   const amp = (0.45 + 0.4 * hash(n) + (hash(n + 0.5) > 0.88 ? 0.3 : 0)) * WIND_F;   // 가끔 큰 파도
-  let shape, q;
-  if (p < 0.32) { q = p / 0.32; shape = 1 - Math.pow(1 - q, 2.2); }        // 빠르게 밀려옴
-  else { q = (p - 0.32) / 0.68; shape = Math.pow(0.5 + 0.5 * Math.cos(Math.PI * q), 1.3); } // 천천히 빠져나감
-  return { reach: amp * shape, amp, q, rush: p < 0.32 };
+  let shape, q; const UP = 0.52, LOW = Math.min(0.165, amp);               // LOW: 늘 물에 잠긴 물가 (셰이더의 dB + .016 과 같은 자리)
+  if (p < UP) { q = p / UP; shape = 0.8 * q * (1 - q) * (1 - q) + q * q * (3 - 2 * q); }          // 밀려오던 파도의 빠르기를 이어받아 천천히 느려지며 퍼진다
+  else { q = (p - UP) / (1 - UP); shape = Math.pow(0.5 + 0.5 * Math.cos(Math.PI * q), 1.15); }   // 천천히 빠져나간다
+  return { reach: LOW + (amp - LOW) * shape, amp, q, rush: p < UP, p };
 }
 /* 목포 물때 — 국립해양조사원 조석예보(목포)의 고조·저조 표(바다타임 게재본, 2026-11 ~ 2027-01).
    표가 있는 기간은 표대로, 그 밖은 같은 표로 맞춘 조화분해 모형(분조 19개)으로 어림한다. */
@@ -934,7 +934,7 @@ function makeArt() {
     float bend=70.*sin(x*.0021+1.+wt*.00002)+34.*sin(x*.0057+wt*.00006)+150.*(ns(vec2(x*.0034,wt*.00003))-.5);
     bend*=mix(.12,1.,smoothstep(0.,700.,Dd));                 // 물가에서는 나란해져 밀려드는 물과 함께 닿는다
     bend+=wob(x)*zk*(1.-smoothstep(0.,700.,Dd));
-    float D=Dd+bend, ph=pow(max(D,0.)/L0,.90)+(wt-380.)/9500., n=floor(ph+.5), f=ph-n;                  // f<0 : 마루보다 물가 쪽
+    float D=Dd+bend, ph=pow(max(D,0.)/L0,.90)+(wt-60.)/9500., n=floor(ph+.5), f=ph-n;                  // f<0 : 마루보다 물가 쪽
     float near=smoothstep(900.,120.,D), w=mix(.15,.070,near);
     float g=f<0.? exp(-f*f/(w*w*mix(.5,.30,near))) : exp(-f*f/(w*w*1.1));
     float a=(.55+.7*ns(vec2(x*.0026+n*7.3,n*3.1)))*(.75+.5*h1(n+.5))*mix(1.,windF,.5);
@@ -1055,11 +1055,11 @@ function makeArt() {
       if(kD>.5){ float De=D+wob(wx)*zk, zone=smoothstep(330.,90.,D)*smoothstep(-45.,-5.,De);
         float brk=smoothstep(.30,.62,ns(vec2(wx*.0032+sw.w*5.1,sw.w))+.18*zone); brk=max(brk,smoothstep(130.,20.,De));
         float torn=smoothstep(.30,.68,ns(vec2(wx*.021,z*.02+wt*.0005))*.6+ns(vec2(wx*.066,z*.05-wt*.0004))*.4);      // 물마루 거품은 군데군데 찢어져 물빛이 비친다
-        br=smoothstep(.66,1.02,sw.y+(grain-.5)*.75)*mix(.20,.80,torn)*zone*brk*(rush>.5? 1.-smoothstep(.11,.26,wq) : 1.);   // 닿은 뒤에는 밀려가는 물이 거품을 데려간다
+        br=smoothstep(.66,1.02,sw.y+(grain-.5)*.75)*mix(.20,.80,torn)*zone*brk*(rush>.5? 1.-smoothstep(.03,.17,wq) : 1.);   // 닿은 뒤에는 밀려가는 물이 거품을 데려간다
         float past=sw.z>=1.?0.:(1.-sw.z); br+=past*past*lace*.85*smoothstep(560.,200.,D)*(1.-.0*sw.y)*brk; }
       float ed=(edge-d0)*.4*R.y/U;                                            // 물가에서 몇 칸 안쪽인지
       float lead=smoothstep(mix(4.,9.,smoothstep(.02,.12,dE-dB)),1.,ed+(grain-.5)*7.), sheet=smoothstep(150.,0.,ed)*lace*(1.-.8*smoothstep(.06,.30,-gz))*mix(.55,1.,flow);
-      float bw=rush>.5? 1.-smoothstep(.10,.85,wq) : 0., bore=(.34+.34*grain+.40*lace)*bw*smoothstep(.01,.075,dE-dB)*smoothstep(8.+22.*bw,2.+8.*bw,ed+(grain-.5)*16.);   // 부서진 물마루가 그대로 모래 위로 밀려 올라간다
+      float bw=rush>.5? 1.-smoothstep(.10,.85,wq) : 0., bore=(.34+.34*grain+.40*lace)*bw*smoothstep(.014,.05,dE-dB)*smoothstep(8.+22.*bw,2.+8.*bw,ed+(grain-.5)*16.);   // 부서진 물마루가 그대로 모래 위로 밀려 올라간다
       float fm=clamp(max(br,max(lead*mix(.55,1.,flow),bore))+sheet,0.,1.);
       vec3 fc=vec3(.93,.96,.97)*(amb*1.1+sun*.62)*(.74+.36*grain);
       col=mix(col,fc,fm*.94);
@@ -6140,7 +6140,8 @@ function buildSynth() {
   } catch (e) {}
 }
 function washEnv(wv) {      // 밀려올 때 서서히 커지고, 빠질 때 길게 잦아듦
-  return (wv.rush ? Math.pow(Math.sin(Math.PI / 2 * wv.q), 1.6) : Math.pow(1 - wv.q, 2.4)) * Math.min(wv.amp, 1);
+  const p = wv.p;            // 소리의 박자는 그림과 따로: 부서질 때 커졌다가 물이 퍼지는 동안 잦아든다
+  return (p < 0.32 ? Math.pow(Math.sin(Math.PI / 2 * p / 0.32), 1.6) : Math.pow(1 - (p - 0.32) / 0.68, 2.4)) * Math.min(wv.amp, 1);
 }
 function tickAudio() {
   if (!AC) return;
