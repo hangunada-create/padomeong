@@ -929,13 +929,16 @@ function makeArt() {
   float wob(float x){ return .012*sin(x*.004+wp.x)+.008*sin(x*.011-wp.y); }
   const float L0=1500.;                                 // 마루 사이 간격. 넓을수록 빨리 다가온다(물가에 닿는 박자는 9.5초로 같다)
   // 너울: 물가로 다가오며 높아지고 앞이 가팔라진다. x=높이, y=마루 정도, z=마루 지난 정도(0~1), w=번호
+  float zk=0.;                                          // 물가의 굽이(wob)를 앞뒤 거리로 바꾸는 값
   vec4 swell(float x, float Dd){
     float bend=70.*sin(x*.0021+1.+wt*.00002)+34.*sin(x*.0057+wt*.00006)+150.*(ns(vec2(x*.0034,wt*.00003))-.5);
-    float D=Dd+bend, ph=pow(max(D,0.)/L0,.90)+wt/9500., n=floor(ph+.5), f=ph-n;                  // f<0 : 마루보다 물가 쪽
+    bend*=mix(.12,1.,smoothstep(0.,700.,Dd));                 // 물가에서는 나란해져 밀려드는 물과 함께 닿는다
+    bend+=wob(x)*zk*(1.-smoothstep(0.,700.,Dd));
+    float D=Dd+bend, ph=pow(max(D,0.)/L0,.90)+(wt-380.)/9500., n=floor(ph+.5), f=ph-n;                  // f<0 : 마루보다 물가 쪽
     float near=smoothstep(900.,120.,D), w=mix(.15,.070,near);
     float g=f<0.? exp(-f*f/(w*w*mix(.5,.16,near))) : exp(-f*f/(w*w*1.1));
     float a=(.55+.7*ns(vec2(x*.0026+n*7.3,n*3.1)))*(.75+.5*h1(n+.5))*windF;
-    a*=mix(20.,40.,smoothstep(2000.,300.,D))*smoothstep(0.,190.,D);
+    a*=mix(20.,40.,smoothstep(2000.,300.,D))*mix(.45,1.,smoothstep(0.,190.,D))*smoothstep(-30.,25.,D);
     a*=smoothstep(5200.,1500.,D)*.8+.2;
     return vec4(a*g, g, f<0.?1.:clamp(f/.30,0.,1.), n);
   }
@@ -966,7 +969,7 @@ function makeArt() {
   vec3 aces(vec3 x){ return clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.); }
   void main(){
     float x=uv.x, v=.34+(1.-uv.y)*.66; vec2 px=1./R;
-    float vb=vOf(dB), zb=zV(vb);
+    float vb=vOf(dB), zb=zV(vb); zk=(zV(vb+.006)-zV(vb-.006))/.03;
     // 솟은 물결: 앞에 있는 마루가 뒤를 가리도록 가까운 쪽부터 찾는다
     float v0=v, H0=0.;
     if(kD>.5 && v<vb+.05){
@@ -981,8 +984,9 @@ function makeArt() {
     vec3 V=normalize(vec3(-(x-.5)*asp*.55,fore,sqrt(1.-fore*fore)));
     vec3 L=normalize(vec3((sunP.x-.5)*asp*.52,max((.34-sunP.y)*1.35,.045),-.9)), r0=reflect(-V,vec3(0,1,0));
     float d0=(v0-.56)/.4, edge=max(dE,dB+.016)+wob(wx), lace0=fbm(q*.035+vec2(0.,wt*.00012));
-    edge+=(ns(vec2(wx*.018,floor(wt/9500.)*3.))-.5)*mix(.008,.035,smoothstep(.02,.14,dE-dB));              // 혀처럼 들쭉날쭉한 물가
-    bool sea=d0<edge;
+    edge+=(ns(vec2(wx*.018,floor(wt/9500.)*3.))-.5)*mix(.0,.035,smoothstep(.016,.14,dE-dB));              // 혀처럼 들쭉날쭉한 물가
+    bool sea=d0<edge; float run=zV(vOf(max(dE,dB+.016)))-zb;              // 물이 밀려 올라온 거리
+    float flow=rush>.5? smoothstep(.0,.25,wq) : 1.-smoothstep(.0,.6,wq);
     vec3 sun=sunC, amb=mix(skyT*skyT,skyB*skyB,.5); amb=mix(vec3(dot(amb,vec3(.3,.5,.2))),amb,.42)*.58+.10;
     float fw=1./(s*fore);                                                // 한 화소가 덮는 앞뒤 거리
     // ── 모래 ──
@@ -1029,7 +1033,7 @@ function makeArt() {
       vec3 sky=kE>.5? envAt(rr,r0,x,mix(3.0,1.2,smoothstep(3000.,200.,D))) : mix(skyB*skyB,skyT*skyT,.45);
       sky=mix(sky,vec3(dot(sky,vec3(.3,.5,.2))),shade*.5)*mix(1.,1.2,shade*2.);
       // 물속: 얕을수록 모래가 비치고, 깊을수록 바다색
-      float dep=max(D+30.,0.)*.0042+hh*.012, tr=exp(-dep*2.6);
+      float Dw=D+run*.35+(ns(vec2(wx*.009,wt*.00015))-.5)*70., dep=.27*log(1.+exp((Dw-15.)/64.))+hh*.012, tr=exp(-dep*2.6);
       vec3 deep=mix(seaN*seaN*vec3(.62,.95,1.),seaF*seaF*vec3(.55,.92,1.),smoothstep(60.,1700.,D)), body=deep*(amb*.95+sun*.62);
       vec3 bed=sand*sand*vec3(.62,.70,.62)*(amb+sun*.5);
       vec3 w=mix(body,bed,tr*.82);
@@ -1043,17 +1047,19 @@ function makeArt() {
       float tw=smoothstep(.50,.80,t1*.6+t2*.5); tw=mix(.42,tw,smoothstep(.9,.25,fw*.018));
       col+=sun*vec3(1.,.93,.82)*path*(tw*1.5+.10)*mix(1.,.3,cloud)*(.35+.65*smoothstep(.55,.08,L.y))*kR;
       // 거품: 부서지는 마루, 뒤로 끌리는 레이스, 물가의 얇은 막
-      vec2 fq=vec2(wx,z*.42); float af=smoothstep(1.3,.25,fw*.42*.05), af2=smoothstep(1.3,.25,fw*.42*.12);
+      vec2 fq=vec2(wx,(z-run*smoothstep(2600.,0.,D))*.42);                       // 거품은 물을 따라 밀려왔다 쓸려 나간다
+      float af=smoothstep(1.3,.25,fw*.42*.05), af2=smoothstep(1.3,.25,fw*.42*.12);
       float lc=1.-abs(2.*ns(fq*.05+vec2(0.,wt*.0002)+fbm(fq*.018)*1.8)-1.), lc2=1.-abs(2.*ns(fq*.12+fbm(fq*.045)*2.2)-1.);
       float lace=mix(.16,smoothstep(.72,.97,lc),af)*.8+mix(.10,smoothstep(.76,.98,lc2),af2)*.5, grain=mix(.5,fbm(fq*.11+vec2(wt*.0003,0.)),af2);
       float br=0.;
-      if(kD>.5){ float zone=smoothstep(430.,210.,D)*smoothstep(-20.,60.,D);
-        float brk=smoothstep(.30,.62,ns(vec2(wx*.0032+sw.w*5.1,sw.w))+.18*zone);
-        br=smoothstep(.52,.93,sw.y+(grain-.5)*.55)*zone*brk;
+      if(kD>.5){ float De=D+wob(wx)*zk, zone=smoothstep(430.,210.,D)*smoothstep(-45.,-5.,De);
+        float brk=smoothstep(.30,.62,ns(vec2(wx*.0032+sw.w*5.1,sw.w))+.18*zone); brk=max(brk,smoothstep(170.,40.,De));
+        br=smoothstep(.52,.93,sw.y+(grain-.5)*.55)*zone*brk*(rush>.5? 1.-smoothstep(.11,.26,wq) : 1.);   // 닿은 뒤에는 밀려가는 물이 거품을 데려간다
         float past=sw.z>=1.?0.:(1.-sw.z); br+=past*past*lace*.85*smoothstep(560.,200.,D)*(1.-.0*sw.y)*brk; }
       float ed=(edge-d0)*.4*R.y/U;                                            // 물가에서 몇 칸 안쪽인지
-      float lead=smoothstep(mix(4.,9.,smoothstep(.02,.12,dE-dB)),1.,ed+(grain-.5)*7.), sheet=smoothstep(150.,0.,ed)*lace*mix(.55,1.,rush);
-      float fm=clamp(br+lead*mix(.55,1.,max(rush,1.-wq))+sheet,0.,1.);
+      float lead=smoothstep(mix(4.,9.,smoothstep(.02,.12,dE-dB)),1.,ed+(grain-.5)*7.), sheet=smoothstep(150.,0.,ed)*lace*mix(.55,1.,flow);
+      float bw=rush>.5? 1.-smoothstep(.10,.85,wq) : 0., bore=(.70+.5*grain)*bw*smoothstep(.0,.03,dE-dB)*smoothstep(8.+22.*bw,2.+8.*bw,ed+(grain-.5)*16.);   // 부서진 물마루가 그대로 모래 위로 밀려 올라간다
+      float fm=clamp(br+max(lead*mix(.55,1.,flow),bore)+sheet,0.,1.);
       vec3 fc=vec3(.93,.96,.97)*(amb*1.1+sun*.62)*(.74+.36*grain);
       col=mix(col,fc,fm*.94);
       col=mix(col,sc,smoothstep(2.5,0.,ed)*.35);
