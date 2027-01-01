@@ -427,19 +427,6 @@ const shotsBy = { key: '', n: new Map() };
 const balls = new Map(); const BALL_K = 1.4;
 const ballOf = room => { if (!balls.has(room)) balls.set(room, [1500, 0.5, 0, 0, Date.now()]); return balls.get(room); };
 function ballNow(b, ms) { const e = Math.max(0, (ms - b[4]) / 1000), f = (1 - Math.exp(-BALL_K * e)) / BALL_K; return [clamp(b[0] + b[2] * f, 80, WORLD_W - 80), clamp(b[1] + b[3] * f, 0.02, 0.7)]; }
-// 모래 오목 (해변마다 한 판, 9×9)
-const omoks = new Map(), ON = 15;           // 오목판 15줄 × 15줄
-const omokOf = room => { if (!omoks.has(room)) omoks.set(room, { b: Array(ON * ON).fill('0'), turn: 1, p: [null, null], win: 0, last: 0 }); return omoks.get(room); };
-const omokView = o => ({ t: 'ob', b: o.b.join(''), turn: o.turn, p: o.p.map(x => (x ? x.name : '')), win: o.win });
-function omokWin(b, i) {
-  const c = b[i], r = Math.floor(i / ON), q = i % ON;
-  for (const [dr, dq] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
-    let n = 1;
-    for (const sg of [1, -1]) for (let k = 1; k < 5; k++) { const rr = r + dr * k * sg, qq = q + dq * k * sg; if (rr < 0 || rr > ON - 1 || qq < 0 || qq > ON - 1 || b[rr * ON + qq] !== c) break; n++; }
-    if (n >= 5) return true;
-  }
-  return false;
-}
 
 // 다녀간 사람의 자리: 1분 넘게 앉았다 간 자리를 하루 동안 기억 (흐릿한 그림자로만 보인다)
 let traces = load('traces.json', []);
@@ -451,55 +438,6 @@ function noteTrace(me, sitMs) {
   traces.push(r); traceList(); save('traces.json', traces);
   const msg = JSON.stringify({ t: 'tr', r: [r.x, r.d, r.c] });
   for (const [room, set] of rooms) if (room !== 'G') for (const pid of set) { const p = people.get(pid); if (p && p.ws && p.ws.readyState === 1) p.ws.send(msg); }
-}
-
-// 모래 오목의 '파도': 맞은편 자리가 비어 있으면 파도가 대신 둔다 (사람이 앉으면 비켜 준다)
-const WAVE = { id: 'wave', name: '파도' };
-function waveMove(b, me) {
-  const op = me === '1' ? '2' : '1', N = ON;
-  if (!b.includes('1') && !b.includes('2')) return 112;
-  const lineScore = (i, c) => {
-    const r = Math.floor(i / N), q = i % N; let sc = 0;
-    for (const [dr, dq] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
-      let n = 1, open = 0;
-      for (const sg of [1, -1]) {
-        let k = 1;
-        for (; k < 5; k++) { const rr = r + dr * k * sg, qq = q + dq * k * sg; if (rr < 0 || rr >= N || qq < 0 || qq >= N || b[rr * N + qq] !== c) break; n++; }
-        const rr = r + dr * k * sg, qq = q + dq * k * sg; if (rr >= 0 && rr < N && qq >= 0 && qq < N && b[rr * N + qq] === '0') open++;
-      }
-      sc += n >= 5 ? 1e6 : n === 4 ? (open === 2 ? 5e4 : open ? 5000 : 0) : n === 3 ? (open === 2 ? 3000 : open ? 300 : 0) : n === 2 ? (open === 2 ? 120 : open ? 20 : 0) : open;
-    }
-    return sc;
-  };
-  let best = [], bs = -1;
-  for (let i = 0; i < N * N; i++) {
-    if (b[i] !== '0') continue;
-    const r = Math.floor(i / N), q = i % N; let near = false;
-    for (let dr = -2; dr <= 2 && !near; dr++) for (let dq = -2; dq <= 2; dq++) { const rr = r + dr, qq = q + dq; if (rr >= 0 && rr < N && qq >= 0 && qq < N && b[rr * N + qq] !== '0') { near = true; break; } }
-    if (!near) continue;
-    const sc = lineScore(i, me) * 1.1 + lineScore(i, op) * 0.95 + Math.random() * 30;   // 조금 흐트러진 수: 이길 만한 상대
-    if (sc > bs) { bs = sc; best = [i]; }
-  }
-  return best[0];
-}
-function waveTurn(room) {
-  const o = omokOf(room); if (o.win) return;
-  const seat = o.p[o.turn - 1];
-  if (seat && seat.id !== WAVE.id && people.has(seat.id) && Date.now() - seat.at < 180000) return;   // 사람이 앉아 있다
-  const other = o.p[2 - o.turn]; if (!other || other.id === WAVE.id) return;                          // 사람과 두는 판에서만
-  const crowd = (rooms.get(room) || new Set()).size;
-  clearTimeout(o.waveT);
-  o.waveT = setTimeout(() => {
-    if (omokOf(room) !== o || o.win) return;
-    const st = o.p[o.turn - 1];
-    if (st && st.id !== WAVE.id && people.has(st.id) && Date.now() - st.at < 180000) return;
-    const i = waveMove(o.b, String(o.turn)); if (i === undefined) return;
-    o.p[o.turn - 1] = { id: WAVE.id, name: WAVE.name, at: Date.now() };
-    o.b[i] = String(o.turn); o.last = Date.now();
-    if (omokWin(o.b, i)) { o.win = o.turn; setTimeout(() => { if (omokOf(room) === o && o.win) { omoks.delete(room); sendRoom(room, omokView(omokOf(room))); } }, 20000); }
-    else if (!o.b.includes('0')) omoks.delete(room); else o.turn = 3 - o.turn;
-    sendRoom(room, omokView(o));
-  }, crowd > 1 ? 9000 : 1400 + Math.random() * 1600);   // 다른 사람이 있으면 그 사람이 앉을 틈을 넉넉히 준다
 }
 
 // 노을 십 분을 함께 본 사람, 오늘의 질문에 달린 답 (한국 날짜가 바뀌면 비움, 저장하지 않음)
@@ -587,7 +525,7 @@ wss.on('connection', (ws, req) => {
       const d = day(); d.최대동시접속 = Math.max(d.최대동시접속, people.size);
       if (!isBot) { const tk = String(m.tok || '').replace(/[^a-z0-9]/gi, '').slice(0, 24); bump('입장'); countPerson(tag + ':' + tk); noteVisit(tk); }
       const cs = castleOf(room);
-      send(ws, { t: 'hi', id, now: Date.now(), room, rooms: beachRooms(), p: list, w: writings.get(room) || [], today: todayView(), wx: weather, castle: cs.map(c => [c.lvl, c.gen]), ball: ballOf(room), ob: omokView(omokOf(room)), ln: lanternList(), qa: qaList().slice(-40), sn: sunsetCount(), tr: traceList() });
+      send(ws, { t: 'hi', id, now: Date.now(), room, rooms: beachRooms(), p: list, w: writings.get(room) || [], today: todayView(), wx: weather, castle: cs.map(c => [c.lvl, c.gen]), ball: ballOf(room), ln: lanternList(), qa: qaList().slice(-40), sn: sunsetCount(), tr: traceList() });
       sendRoom(room, { t: 'in', p: [id, me.x, me.d, me.sit, me.color, me.name, me.k, me.g, me.st, me.n] }, id);
       roomsChanged();
       return;
@@ -725,25 +663,8 @@ wss.on('connection', (ws, req) => {
       const nb = [bx, bd, clamp(num(m.vx, 0), -800, 800), clamp(num(m.vd, 0), -1.2, 1.2), t];
       balls.set(me.room, nb); sendRoom(me.room, { t: 'ball', b: nb }, id);
 
-    } else if (m.t === 'om') {                    // 모래 오목에 돌 놓기
-      const o = omokOf(me.room), i = m.i | 0;
-      if (o.win || i < 0 || i > ON * ON - 1 || o.b[i] !== '0') return send(ws, omokView(o));
-      const seat = o.p[o.turn - 1];
-      if (seat && seat.id !== id && people.has(seat.id) && t - seat.at < 180000) return send(ws, omokView(o));
-      o.p[o.turn - 1] = { id, name: me.name, at: t };
-      o.b[i] = String(o.turn); o.last = t;
-      if (omokWin(o.b, i)) {
-        o.win = o.turn; bump('오목');
-        const room = me.room;
-        setTimeout(() => { const n = omokOf(room); if (n === o && o.win) { omoks.delete(room); sendRoom(room, omokView(omokOf(room))); } }, 20000);
-      } else if (!o.b.includes('0')) { omoks.delete(me.room); }
-      else o.turn = 3 - o.turn;
-      sendRoom(me.room, omokView(o));
-      if (!o.win && o.b.includes('0')) waveTurn(me.room);
-
-    } else if (m.t === 'or') {                    // 새 판 (끝났거나, 오래 멈췄거나, 앉아 있던 사람이 원할 때)
-      const o = omokOf(me.room);
-      if (o.win || t - o.last > 300000 || o.p.some(x => x && x.id === id)) { omoks.delete(me.room); sendRoom(me.room, omokView(omokOf(me.room))); }
+    } else if (m.t === 'oe') {                    // 나그네와 오목 한 판을 마침 (판은 각자 브라우저에서, 여기서는 판 수만 센다)
+      if (t - (me.omokAt || 0) < 15000) return; me.omokAt = t; bump('오목');
 
     } else if (m.t === 'sn') {                    // 노을 십 분 동안 바닷가에 있었음
       sunsetCount(); if (sunsetSeen.ids.has(id)) return;
