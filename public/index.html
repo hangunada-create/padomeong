@@ -1470,7 +1470,7 @@ function snowDip(o) {                                      // 눈이 떨어져 �
   for (const k of [-1, 1]) { const S = snowSide(o, k); d += S.h * 1.4 * (S.g ? 1 - Math.min(1, S.g) : 1); const b = S.q - SNOW_SLIDE * 0.8; if (b > 0 && b < 1.2) d -= 2.2 * Math.sin(b * 11) * Math.exp(-b * 4); }
   return d;
 }
-function umbrellaSnow(o, cx, cy, rx, ry, gy, dim, onSand) {
+function umbrellaSnow(o, cx, cy, rx, ry, gy, dim, onSand, who) {
   const u0 = rx / 33, R = snowSide(o, 1), L = snowSide(o, -1), W0 = tone('#ffffff', dim), W1 = tone('#c3d3e8', dim), N = 26, top = [], low = [];
   const thick = u => { const e = (S, k) => S.h * (S.g ? smooth01((u * k - S.g + 0.22) / 0.3) : 1), m = smooth01((u + 0.3) / 0.6); return (e(L, -1) * (1 - m) + e(R, 1) * m) * (1 - Math.pow(Math.abs(u), 7) * 0.75); };
   let any = 0; for (let i = 0; i <= N; i++) { const u = -1 + 2 * i / N, h = thick(u), x = cx + u * rx * 0.99, y = cy - ry * Math.sqrt(Math.max(0, 1 - u * u * 0.98)); any = Math.max(any, h); top.push([x, y - h * (6.2 + 1.1 * Math.sin(u * 9 + 1) + 0.7 * Math.sin(u * 17)) * u0]); low.push([x, Math.min(cy + 0.8 * u0, y + h * (3.2 + 1.5 * Math.sin(u * 8 + 2)) * u0)]); }
@@ -1479,13 +1479,16 @@ function umbrellaSnow(o, cx, cy, rx, ry, gy, dim, onSand) {
     const g = ctx.createLinearGradient(0, cy - ry - 7 * u0, 0, cy + 2 * u0); g.addColorStop(0, W0); g.addColorStop(0.55, tone('#eff5fb', dim)); g.addColorStop(1, W1); ctx.fillStyle = g; ctx.fill();
   }
   const clumps = () => { for (const [S, k] of [[L, -1], [R, 1]]) {     // 떨어지는 덩어리와 모래에 남았다 녹는 눈 (사람의 그늘이 지지 않게 따로 그린다)
-    if (S.q > 7) continue;
+    if (S.q > 7) { if (o.c) o.c[k] = null; continue; }
+    const mem = o.c || (o.c = {}), at = mem[k] && mem[k].n === S.n ? mem[k] : (mem[k] = { n: S.n, p: [] });      // 덩어리마다 떨어지기 시작한 모래 자리를 기억한다: 걸어가도 따라오지 않는다
     for (let i = 0; i < 6; i++) {
-      const h = hash(S.n * 7.3 + i * 3.1 + k), q = S.q - 0.45 - i * 0.17, x0 = cx + k * rx * (0.99 - 0.1 * h), y0 = cy - 1 * u0, land = Math.sqrt((gy - y0) / (230 * u0)), r = (2.2 + 2.6 * h) * u0, x = x0 + k * Math.min(q, land) * (5 + 9 * hash(i * 5.7 + S.n)) * u0; if (q < 0) continue;
+      const h = hash(S.n * 7.3 + i * 3.1 + k), q = S.q - 0.45 - i * 0.17; if (q < 0) continue;
+      const P = at.p[i] || (at.p[i] = { x: who ? who.vx : 0, d: who ? who.vd : 0, ox: who ? (cx - xOf(who.vx, who.vd)) / u0 : 0, oy: (cy - gy) / u0, sand: onSand });
+      const g0 = who ? yOf(P.d) : gy, x0 = (who ? xOf(P.x, P.d) + P.ox * u0 : cx) + k * rx * (0.99 - 0.1 * h), y0 = g0 + (P.oy - 1) * u0, land = Math.sqrt((g0 - y0) / (230 * u0)), r = (2.2 + 2.6 * h) * u0, x = x0 + k * Math.min(q, land) * (5 + 9 * hash(i * 5.7 + S.n)) * u0;
       if (q < land) { ctx.fillStyle = W1; ctx.beginPath(); ctx.ellipse(x + 0.5 * u0, y0 + 230 * u0 * q * q + 0.6 * u0, r, r * 0.86, h * 3, 0, 6.3); ctx.fill(); ctx.fillStyle = W0; ctx.beginPath(); ctx.ellipse(x, y0 + 230 * u0 * q * q, r * 0.86, r * 0.7, h * 3, 0, 6.3); ctx.fill(); ctx.beginPath(); ctx.arc(x - k * r, y0 + 230 * u0 * q * q - r * 2, 0.8 * u0, 0, 6.3); ctx.arc(x + r * 0.6, y0 + 230 * u0 * q * q - r * 3, 0.6 * u0, 0, 6.3); ctx.fill(); }
-      else { const a = q - land, yy = gy + (h - 0.5) * 5 * u0; ctx.fillStyle = W0;
+      else { const a = q - land, yy = g0 + (h - 0.5) * 5 * u0; ctx.fillStyle = W0;
         if (a < 0.45) for (let j = 0; j < 4; j++) { const w = (j - 1.5) * 9 * u0; ctx.globalAlpha = 1 - a / 0.45; ctx.beginPath(); ctx.arc(x + w * a * 2, yy - (22 * a - 62 * a * a) * u0 * (0.6 + hash(j + i)), 0.9 * u0, 0, 6.3); ctx.fill(); }
-        if (onSand && a < 4.5) { ctx.globalAlpha = 0.9 * (1 - a / 4.5); ctx.beginPath(); ctx.ellipse(x, yy, r * 1.5, r * 0.5, 0, 0, 6.3); ctx.fill(); }
+        if (P.sand && a < 4.5) { ctx.globalAlpha = 0.9 * (1 - a / 4.5); ctx.beginPath(); ctx.ellipse(x, yy, r * 1.5, r * 0.5, 0, 0, 6.3); ctx.fill(); }
         ctx.globalAlpha = 1; }
     }
   } };
@@ -1502,7 +1505,7 @@ function umbrella(x, y, s, t, a, pc) {
   ctx.beginPath(); ctx.moveTo(x - 9 * s, y - 40 * s); ctx.lineTo(tx, ty - 14 * s); ctx.stroke();
   ctx.beginPath(); ctx.arc(x - 12 * s, y - 40 * s, 3 * s, 0, Math.PI); ctx.stroke();        // 손잡이
   canopy(tx, ty, 33 * s, 17 * s, pc);
-  if (snow) { umbrellaSnow(snow, tx, ty, 33 * s, 17 * s, y, umbDim(), !a.wet); return; }
+  if (snow) { umbrellaSnow(snow, tx, ty, 33 * s, 17 * s, y, umbDim(), !a.wet, a); return; }
   ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1 * s;                        // 우산 끝 빗방울
   for (let k = -2; k <= 2; k++) { const dx = tx + k * 15 * s, ph = ((t / 700 + k * 0.37 + a.seed) % 1);
     ctx.beginPath(); ctx.moveTo(dx, ty + 1 * s + ph * 10 * s); ctx.lineTo(dx, ty + 4 * s + ph * 10 * s); ctx.stroke(); }
