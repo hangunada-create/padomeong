@@ -1457,14 +1457,52 @@ function lantern(lx, ly, s, t, seed) {
   ctx.fillStyle = 'rgba(255,255,240,.9)'; ctx.fillRect(lx - 1.2 * s, ly - 3 * s, 2.4 * s, 5 * s);
   return fl;
 }
+const SNOWY = () => WXF.snow > 0.05 && WXF.snow >= WXF.rain;
+/* 우산 위의 눈: 왼쪽·오른쪽이 따로 소복이 쌓이다가, 무거워지면 미끄러져 덩어리로 떨어진다.
+   o: 쓰는 사람마다 기억하는 것 {at 쌓이기 시작한 때, last 마지막으로 그린 때} · cx,cy,rx,ry 우산 지붕 · gy 땅 높이 */
+const SNOW_SLIDE = 1.5;                                    // 미끄러지는 데 걸리는 초
+function snowSide(o, k) {                                  // k -1 왼쪽, 1 오른쪽 → 쌓인 두께(0~1), 미끄러진 만큼, 미끄러지기 시작한 뒤 흐른 초
+  const sec = (performance.now() - o.at) / 1000, T = k > 0 ? 23 : 31, tt = sec % T, r = tt - (T - SNOW_SLIDE);
+  return { h: Math.pow(clamp(tt / (T - SNOW_SLIDE), 0, 1), 0.8), g: r > 0 ? 1.3 * Math.pow(r / SNOW_SLIDE, 1.8) : 0, q: r > 0 ? r : sec >= T ? tt + SNOW_SLIDE : 99, n: Math.floor((sec + SNOW_SLIDE) / T) };
+}
+function snowDip(o) {                                      // 눈이 떨어져 나간 우산이 가볍게 튄다
+  const pn = performance.now(); if (!o.last || pn - o.last > 1500) o.at = pn; o.last = pn; let d = 0;
+  for (const k of [-1, 1]) { const S = snowSide(o, k); d += S.h * 1.4 * (S.g ? 1 - Math.min(1, S.g) : 1); const b = S.q - SNOW_SLIDE * 0.8; if (b > 0 && b < 1.2) d -= 2.2 * Math.sin(b * 11) * Math.exp(-b * 4); }
+  return d;
+}
+function umbrellaSnow(o, cx, cy, rx, ry, gy, dim, onSand) {
+  const u0 = rx / 33, R = snowSide(o, 1), L = snowSide(o, -1), W0 = tone('#ffffff', dim), W1 = tone('#c3d3e8', dim), N = 26, top = [], low = [];
+  const thick = u => { const e = (S, k) => S.h * (S.g ? smooth01((u * k - S.g + 0.22) / 0.3) : 1), m = smooth01((u + 0.3) / 0.6); return (e(L, -1) * (1 - m) + e(R, 1) * m) * (1 - Math.pow(Math.abs(u), 7) * 0.75); };
+  let any = 0; for (let i = 0; i <= N; i++) { const u = -1 + 2 * i / N, h = thick(u), x = cx + u * rx * 0.99, y = cy - ry * Math.sqrt(Math.max(0, 1 - u * u * 0.98)); any = Math.max(any, h); top.push([x, y - h * (6.2 + 1.1 * Math.sin(u * 9 + 1) + 0.7 * Math.sin(u * 17)) * u0]); low.push([x, Math.min(cy + 0.8 * u0, y + h * (3.2 + 1.5 * Math.sin(u * 8 + 2)) * u0)]); }
+  if (any > 0.03) {
+    ctx.beginPath(); ctx.moveTo(...top[0]); for (const p of top) ctx.lineTo(...p); for (let i = N; i >= 0; i--) ctx.lineTo(...low[i]); ctx.closePath();
+    const g = ctx.createLinearGradient(0, cy - ry - 7 * u0, 0, cy + 2 * u0); g.addColorStop(0, W0); g.addColorStop(0.55, tone('#eff5fb', dim)); g.addColorStop(1, W1); ctx.fillStyle = g; ctx.fill();
+  }
+  const clumps = () => { for (const [S, k] of [[L, -1], [R, 1]]) {     // 떨어지는 덩어리와 모래에 남았다 녹는 눈 (사람의 그늘이 지지 않게 따로 그린다)
+    if (S.q > 7) continue;
+    for (let i = 0; i < 6; i++) {
+      const h = hash(S.n * 7.3 + i * 3.1 + k), q = S.q - 0.45 - i * 0.17, x0 = cx + k * rx * (0.99 - 0.1 * h), y0 = cy - 1 * u0, land = Math.sqrt((gy - y0) / (230 * u0)), r = (2.2 + 2.6 * h) * u0, x = x0 + k * Math.min(q, land) * (5 + 9 * hash(i * 5.7 + S.n)) * u0; if (q < 0) continue;
+      if (q < land) { ctx.fillStyle = W1; ctx.beginPath(); ctx.ellipse(x + 0.5 * u0, y0 + 230 * u0 * q * q + 0.6 * u0, r, r * 0.86, h * 3, 0, 6.3); ctx.fill(); ctx.fillStyle = W0; ctx.beginPath(); ctx.ellipse(x, y0 + 230 * u0 * q * q, r * 0.86, r * 0.7, h * 3, 0, 6.3); ctx.fill(); ctx.beginPath(); ctx.arc(x - k * r, y0 + 230 * u0 * q * q - r * 2, 0.8 * u0, 0, 6.3); ctx.arc(x + r * 0.6, y0 + 230 * u0 * q * q - r * 3, 0.6 * u0, 0, 6.3); ctx.fill(); }
+      else { const a = q - land, yy = gy + (h - 0.5) * 5 * u0; ctx.fillStyle = W0;
+        if (a < 0.45) for (let j = 0; j < 4; j++) { const w = (j - 1.5) * 9 * u0; ctx.globalAlpha = 1 - a / 0.45; ctx.beginPath(); ctx.arc(x + w * a * 2, yy - (22 * a - 62 * a * a) * u0 * (0.6 + hash(j + i)), 0.9 * u0, 0, 6.3); ctx.fill(); }
+        if (onSand && a < 4.5) { ctx.globalAlpha = 0.9 * (1 - a / 4.5); ctx.beginPath(); ctx.ellipse(x, yy, r * 1.5, r * 0.5, 0, 0, 6.3); ctx.fill(); }
+        ctx.globalAlpha = 1; }
+    }
+  } };
+  if (LIT) LIT.push(clumps); else clumps();
+}
+const smooth01 = v => { v = clamp(v, 0, 1); return v * v * (3 - 2 * v); };
 const RAINY = () => WXF.rain > 0.05 || WXF.snow > 0.05;     // 비나 눈이 오면 다들 우산을 쓰고 선다
+const keeperSnow = {};
+const umbDim = () => 1 - 0.14 * nightF(weatherPal(palette(hourNow())));
 function umbrella(x, y, s, t, a, pc) {
   const sway = Math.sin(t * 0.0013 + a.seed) * 1.2 * s + (WXF.wind > 6 ? Math.sin(t * 0.006 + a.seed) * 2 * s : 0);
-  const tx = x - 3 * s + sway, ty = y - 104 * s;
+  const snow = SNOWY() && (a.um || (a.um = {})), tx = x - 3 * s + sway, ty = y - (104 - (snow ? snowDip(snow) : 0)) * s;
   ctx.strokeStyle = '#3a3f47'; ctx.lineWidth = 2.2 * s; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(x - 9 * s, y - 40 * s); ctx.lineTo(tx, ty - 14 * s); ctx.stroke();
   ctx.beginPath(); ctx.arc(x - 12 * s, y - 40 * s, 3 * s, 0, Math.PI); ctx.stroke();        // 손잡이
   canopy(tx, ty, 33 * s, 17 * s, pc);
+  if (snow) { umbrellaSnow(snow, tx, ty, 33 * s, 17 * s, y, umbDim(), !a.wet); return; }
   ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1 * s;                        // 우산 끝 빗방울
   for (let k = -2; k <= 2; k++) { const dx = tx + k * 15 * s, ph = ((t / 700 + k * 0.37 + a.seed) % 1);
     ctx.beginPath(); ctx.moveTo(dx, ty + 1 * s + ph * 10 * s); ctx.lineTo(dx, ty + 4 * s + ph * 10 * s); ctx.stroke(); }
@@ -1667,7 +1705,7 @@ function drawPersonBody(a, t, inWater, night) {
     if (pose.back) { backHead(x, y - 62 * s, s, hair, a, t); } else faceHead(x, y - 62 * s, s, hair, a, t, pose.f, waving);
     if (a.neck && !pose.back) drawNecklace(x, y, s);
     if (a.hat) drawBeanie(x, y - 63 * s, s);
-    if (rainy) umbrella(x, y, s, t, a, pc);
+    if (rainy) { a.wet = inWater; umbrella(x, y, s, t, a, pc); }
     if (night) {               // 손에 든 랜턴이 걸음에 따라 흔들림
       const lx = x + 15 * s + sw * 3 * s, ly = y - 22 * s + Math.abs(sw) * 1.5 * s;
       ctx.strokeStyle = tone(shirt, 0.9); ctx.lineWidth = 4.8 * s;
@@ -4492,14 +4530,15 @@ function drawKeeper(pn, t, nf) {               // 바다를 보고 앉은 나그
   // 비 오면 큰 우산 하나를 강아지 쪽으로 기울여 둘이 같이 쓴다
   if (rain) {
     const sway = Math.sin(now0 / 900) * 0.8 * s + (WXF.wind > 6 ? Math.sin(now0 / 160) * 1.6 * s : 0);
-    const tx = x + 15 * s + sway, ty = y - 56 * s;
+    const snow = SNOWY() && keeperSnow, tx = x + 15 * s + sway, ty = y - (56 - (snow ? snowDip(snow) * 0.7 : 0)) * s;
     ctx.strokeStyle = '#3a3f47'; ctx.lineWidth = 1.8 * s; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(x + 9 * s, y - 16 * s + br); ctx.lineTo(tx, ty - 10 * s); ctx.stroke(); arm(x + 6.8 * s, y - 28 * s, x + 13 * s, y - 24 * s, x + 9.4 * s, y - 19 * s, s * 0.8, '#dea84a', 0.92);
     canopy(tx, ty, 30 * s, 14 * s, dark ? '#5a6f8a' : '#4f86c6');
-    ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1 * s;                                 // 우산 끝에서 떨어지는 빗방울
+    if (snow) umbrellaSnow(snow, tx, ty, 30 * s, 14 * s, y + 3 * s, dark ? 0.86 : 1, true);
+    else { ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1 * s;                                 // 우산 끝에서 떨어지는 빗방울
     for (let k = -2; k <= 2; k++) { const dx = tx + k * 14 * s, ph = (now0 / 650 + k * 0.37) % 1;
       ctx.globalAlpha = 1 - ph; ctx.beginPath(); ctx.moveTo(dx, ty + ph * 26 * s); ctx.lineTo(dx, ty + ph * 26 * s + 3 * s); ctx.stroke(); }
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = 1; }
   }
   ctx.restore();
 }
